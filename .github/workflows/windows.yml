@@ -7,7 +7,12 @@ on:
 
 jobs:
   windows:
-    runs-on: windows-latest
+    name: Windows (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -33,6 +38,6 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
-          name: RelaxPhoto-win-x64
+          name: RelaxPhoto-win-x64-${{ matrix.os }}
           path: artifacts/publish/win-x64/
           retention-days: 7

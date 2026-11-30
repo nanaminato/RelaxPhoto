@@ -1,6 +1,6 @@
 # Tests / benchmark protocol
 
-Windows GitHub Actions performs Release build, test and two win-x64 publishes. Actual Windows Server/Desktop and HDR monitor tests are manual and must be marked unverified until run.
+The GitHub-hosted Windows Server 2022 and 2025 matrix runs the Release build, noninteractive tests and both win-x64 publishes. Interactive Desktop Experience and HDR monitor tests require a separate desktop session.
 
 | Test | Cases |
 | --- | --- |
@@ -34,3 +34,26 @@ Run `./scripts/benchmark-startup.ps1` after both publishes. Startup runs from pr
 | Self-contained | 146,026,280 | 3,608 ms | 302–330 ms | 137.01–137.15 MB |
 
 Unverified on this host: Windows 10, Windows Server 2022/2025 Desktop Experience, RDP, multi-monitor and 150/200% DPI, optional WebP codec, manual clipboard and fullscreen flows, and HDR hardware.
+
+## Direct2D render replay
+
+On the same Windows 11 system, run the following from the repository root after the Release build:
+
+```powershell
+foreach ($size in 3840, 7680) {
+    foreach ($renderer in 'wpf', 'direct2d') {
+        dotnet run --project tests/RelaxPhoto.Tests -c Release --no-build -- --render-benchmark $renderer $size
+    }
+}
+```
+
+Each run uses a fresh process, a 1084 × 681 physical pixel viewport and the same synthetic pattern and timed pan/zoom sequence. A dispatcher timer targets a 16.67 ms interval. The observed timer cadence is shown below. The benchmark skips 30 callbacks and samples the next 120. Fixture creation and WIC decoding are outside this render replay. WPF uses 8-bit PBGRA and high-quality scaling. Direct2D tests the experimental FP16 path using the same pattern in linear scRGB and linear interpolation. WPF submit time is the time to set its transform. Direct2D submit time includes drawing and swap-chain submission. Frame callback spacing measures dispatcher response and does not measure scanout. Working set growth is sampled against each process's empty viewport and includes fixture and graphics allocations visible in process memory.
+
+| Renderer / source | Setup and first draw | Callback p50 / p95 | Submit p95 | Process CPU over 120 callbacks | Working set growth |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| WPF 4K | 3.9 ms | 30.75 / 31.68 ms | 0.062 ms | 359 ms | 208.4 MB |
+| Direct2D 4K | 95.4 ms | 30.55 / 31.93 ms | 0.439 ms | 188 ms | 233.2 MB |
+| WPF 8K | 3.5 ms | 30.66 / 31.44 ms | 0.056 ms | 250 ms | 722.5 MB |
+| Direct2D 8K | 193.0 ms | 30.56 / 45.03 ms | 0.444 ms | 188 ms | 832.7 MB |
+
+The V1.1 framework-dependent and self-contained publishes measured 249,349 and 146,058,052 bytes. Each grew by 31,756 bytes compared with the locally republished V1 commit (217,593 and 146,026,296 bytes). The native path uses Windows system DLLs. The resize smoke test covers swap-chain buffer recreation. GPU device loss and RDP performance require a separate desktop test environment.
