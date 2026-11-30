@@ -29,7 +29,7 @@
 - [x] ICC: source profile extraction; monitor-aware output; color conversion & reference tests
 - [x] HDR implementation: floating-point JPEG XR, opt-in DXGI scRGB output, and WPF SDR fallback
 - [ ] HDR: HDR source/decode and real extended-range display output; SDR tone mapping and hardware tests
-- [ ] Direct2D: prototype accelerated viewer only where profiling proves improvements; WPF fallback
+- [x] Direct2D: measure the HDR prototype against WPF; keep WPF as the SDR renderer
 - [ ] Validate multi-monitor, mixed SDR/HDR, DPI changes, GPU/device loss and Windows Server/RDP scenarios
 - [ ] Include before/after performance and image-correctness comparisons for each PR
 

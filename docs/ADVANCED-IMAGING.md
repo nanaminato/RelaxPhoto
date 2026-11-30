@@ -47,6 +47,10 @@ Direct2D is **optional based on measurement**, but investigation/implementation 
 - Correct 1:1, interpolation, profiles and HDR output must be preserved; provide feature flag and automatic fallback.
 - Only enable by default if benchmark proves meaningful improvement without accuracy regression. If not, document why retaining WPF is preferable.
 
+### Measured decision
+
+The opt-in HDR path doubles as the Direct2D prototype. The [4K/8K render replay](TESTING.md#direct2d-render-replay) showed lower process CPU use for Direct2D, with higher setup time and working set in both cases. It had similar 4K callback cadence and slower 8K p95 callback cadence. Keep WPF for SDR. Use the Direct2D viewport for experimental HDR presentation where it enables FP16 output. The review does not establish Direct2D speed or color parity on other GPU, RDP or Server configurations.
+
 ### PR approach
 
 Separate PRs: ICC first, HDR second, Direct2D investigation and conditional implementation third. Adjust dependencies explicitly when needed. Each PR documents verified hardware, measurement methods and open limitations.

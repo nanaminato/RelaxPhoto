@@ -12,6 +12,9 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args.FirstOrDefault() == "--render-benchmark")
+            return RenderBenchmark.Run(args);
+
         var folder = Path.Combine(Path.GetTempPath(), $"RelaxPhotoTests-{Guid.NewGuid():N}");
         Directory.CreateDirectory(folder);
         try
@@ -205,6 +208,9 @@ internal static class Program
             Check(host.Handle != 0, "DXGI child window");
             Check(host.Draw(new Matrix(64, 0, 0, 64, 0, 0), 3, 1, 0), "FP16 scRGB DXGI frame submission");
             outputIsHdr = host.IsHdrOutput;
+            window.Width -= 100;
+            FlushUi();
+            Check(host.Draw(new Matrix(80, 0, 0, 80, 0, 0), 3, 1, 0), "DXGI submission after viewport resize");
             ((Panel)viewport).Children.Remove(host);
         }
         Console.WriteLine($"FP16 scRGB swap-chain frame submitted. DXGI reports HDR output enabled: {outputIsHdr}.");
