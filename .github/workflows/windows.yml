@@ -18,7 +18,7 @@ jobs:
       - name: Build
         run: dotnet build RelaxPhoto.slnx -c Release --no-restore
       - name: Test
-        run: dotnet test RelaxPhoto.slnx -c Release --no-build
+        run: dotnet run --project tests/RelaxPhoto.Tests -c Release --no-build
       - name: Publish framework-dependent
         run: pwsh ./scripts/publish-win-x64.ps1 -Mode framework-dependent
       - name: Publish self-contained

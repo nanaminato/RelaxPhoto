@@ -1,0 +1,219 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using RelaxPhoto;
+
+internal static class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), $"RelaxPhotoTests-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(folder);
+        try
+        {
+            using var process = Process.GetCurrentProcess();
+            Console.WriteLine($"OS {Environment.OSVersion}; CPU {Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")}; runtime {Environment.Version}");
+            var fixture = MakeBitmap(3, 2, [
+                1, 0, 0, 255, 2, 0, 0, 255, 3, 0, 0, 255,
+                4, 0, 0, 255, 5, 0, 0, 255, 6, 0, 0, 255
+            ]);
+            string[] expected = ["123456", "321654", "654321", "456123", "142536", "415263", "635241", "362514"];
+            for (int orientation = 1; orientation <= 8; orientation++)
+            {
+                var transformed = new TransformedBitmap(fixture, Photo.OrientationTransform(orientation));
+                var bytes = new byte[24];
+                transformed.CopyPixels(bytes, transformed.PixelWidth * 4, 0);
+                Check(transformed.PixelWidth == (orientation >= 5 ? 2 : 3), $"EXIF {orientation} width");
+                Check(string.Concat(bytes.Where((_, i) => i % 4 == 0)) == expected[orientation - 1],
+                    $"EXIF {orientation} pixel order: {string.Concat(bytes.Where((_, i) => i % 4 == 0))}");
+            }
+
+            var jpegMetadata = new BitmapMetadata("jpg");
+            jpegMetadata.SetQuery("/app1/ifd/{ushort=274}", (ushort)6);
+            var jpeg = Path.Combine(folder, "图 像2.jpg");
+            Save(jpeg, new JpegBitmapEncoder(), BitmapFrame.Create(fixture, null, jpegMetadata, null));
+            Check(Photo.Decode(jpeg, default).PixelWidth == 2, "JPEG EXIF metadata");
+
+            foreach (var (name, encoder) in new (string, BitmapEncoder)[]
+            {
+                ("图 像10.png", new PngBitmapEncoder()),
+                ("photo.bmp", new BmpBitmapEncoder()),
+                ("photo.gif", new GifBitmapEncoder()),
+                ("photo.tif", new TiffBitmapEncoder())
+            })
+            {
+                var path = Path.Combine(folder, name);
+                Save(path, encoder, BitmapFrame.Create(fixture));
+                var decoded = Photo.Decode(path, default);
+                Check(decoded.IsFrozen && decoded.PixelWidth == 3 && decoded.PixelHeight == 2, name);
+                using var exclusive = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            }
+
+            var alphaPath = Path.Combine(folder, "alpha.png");
+            Save(alphaPath, new PngBitmapEncoder(), BitmapFrame.Create(MakeBitmap(1, 1, [255, 0, 0, 128])));
+            var alpha = new byte[4];
+            Photo.Decode(alphaPath, default).CopyPixels(alpha, 4, 0);
+            Check(alpha.SequenceEqual(new byte[] { 128, 0, 0, 128 }), "PNG premultiplied alpha");
+
+            var paths = Photo.Browse(jpeg, default);
+            Check(Array.IndexOf(paths, jpeg) < Array.FindIndex(paths, path => path.EndsWith("10.png")), "Natural order");
+            var corrupt = Path.Combine(folder, "broken.png");
+            File.WriteAllText(corrupt, "not a PNG");
+            AssertDecodeFailure(corrupt);
+            var empty = Path.Combine(folder, "empty.png");
+            File.WriteAllBytes(empty, []);
+            AssertDecodeFailure(empty);
+            AssertDecodeFailure(Path.Combine(folder, "deleted.png"));
+            var oversized = Path.Combine(folder, "too-wide.bmp");
+            Save(oversized, new BmpBitmapEncoder(), BitmapFrame.Create(MakeBitmap(16_385, 1)));
+            AssertDecodeFailure(oversized);
+
+            using var canceled = new CancellationTokenSource();
+            canceled.Cancel();
+            try
+            {
+                Photo.Decode(jpeg, canceled.Token);
+                throw new Exception("Canceled decode returned an image.");
+            }
+            catch (OperationCanceledException)
+            {
+            }
+
+            foreach (var (width, height) in new[] { (3840, 2160), (7680, 4320) })
+            {
+                var path = Path.Combine(folder, $"{width}.png");
+                CreateLargeFixture(path, width, height);
+                var timings = new double[5];
+                for (int run = 0; run < timings.Length; run++)
+                {
+                    var time = Stopwatch.StartNew();
+                    var image = Task.Run(() => Photo.Decode(path, default)).GetAwaiter().GetResult();
+                    timings[run] = time.Elapsed.TotalMilliseconds;
+                    Check(image.IsFrozen && image.PixelWidth == width && image.PixelHeight == height, "Large PNG");
+                }
+
+                process.Refresh();
+                Console.WriteLine($"PNG {width}x{height} ({new FileInfo(path).Length} bytes): decode ms [{string.Join(", ", timings.Select(ms => ms.ToString("F1")))}], process peak working set {process.PeakWorkingSet64} bytes");
+            }
+
+            if (args.Contains("--ui"))
+                TestWindow(folder, jpeg, corrupt);
+            Console.WriteLine("All RelaxPhoto checks passed.");
+            return 0;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            return 1;
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static void TestWindow(string folder, string jpeg, string corrupt)
+    {
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+        var start = Stopwatch.StartNew();
+        var window = new MainWindow();
+        window.Show();
+        FlushUi();
+        double startMs = start.Elapsed.TotalMilliseconds;
+        var picture = (Image)window.FindName("Picture");
+        var viewport = (FrameworkElement)window.FindName("Viewport");
+        var message = (TextBlock)window.FindName("Message");
+        window.OpenFile(corrupt);
+        WaitFor(() => message.Text.Contains("could not be opened"), "Error state");
+        foreach (var width in new[] { 3840, 7680 })
+        {
+            start.Restart();
+            window.OpenFile(jpeg);
+            window.OpenFile(Path.Combine(folder, $"{width}.png"));
+            WaitFor(() => (picture.Source as BitmapSource)?.PixelWidth == width, $"Newest selection {width}");
+            double displayedMs = start.Elapsed.TotalMilliseconds;
+            var fitScale = picture.RenderTransform.Value;
+            Check(fitScale.M11 * width <= viewport.ActualWidth + 0.01, "Fit horizontal bounds");
+            var toolbar = (Panel)window.FindName("Toolbar");
+            var actual = toolbar.Children.OfType<Button>().Single(button => Equals(button.Content, "1:1"));
+            actual.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            FlushUi();
+            var dpi = VisualTreeHelper.GetDpi(viewport);
+            var matrix = picture.RenderTransform.Value;
+            Check(Math.Abs(matrix.M11 * dpi.DpiScaleX - 1) < 0.0001 &&
+                Math.Abs(matrix.M22 * dpi.DpiScaleY - 1) < 0.0001, "Physical pixel scale");
+            using var viewer = Process.GetCurrentProcess();
+            viewer.Refresh();
+            Console.WriteLine($"WPF {width}: selection to UI {displayedMs:F1} ms, process working set {viewer.WorkingSet64} bytes, DPI {dpi.PixelsPerInchX}, WPF tier {RenderCapability.Tier >> 16}");
+        }
+        Console.WriteLine($"In-process WPF window show and dispatcher flush: {startMs:F1} ms");
+        window.Close();
+    }
+
+    private static void WaitFor(Func<bool> predicate, string name)
+    {
+        var timer = Stopwatch.StartNew();
+        while (!predicate() && timer.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            Thread.Sleep(5);
+            FlushUi();
+        }
+        Check(predicate(), name);
+    }
+
+    private static void FlushUi()
+    {
+        Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+    }
+
+    private static void AssertDecodeFailure(string path)
+    {
+        try
+        {
+            Photo.Decode(path, default);
+        }
+        catch (Exception error) when (error is IOException or InvalidDataException or NotSupportedException or FileFormatException)
+        {
+            return;
+        }
+        throw new Exception($"Expected decode failure for {path}.");
+    }
+
+    private static void CreateLargeFixture(string path, int width, int height)
+    {
+        var bytes = new byte[width * height * 4];
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                int i = (y * width + x) * 4;
+                bytes[i] = (byte)(x / 16);
+                bytes[i + 1] = (byte)(y / 16);
+                bytes[i + 2] = (byte)((x ^ y) / 16);
+                bytes[i + 3] = 255;
+            }
+        }
+        Save(path, new PngBitmapEncoder(), BitmapFrame.Create(MakeBitmap(width, height, bytes)));
+    }
+
+    private static BitmapSource MakeBitmap(int width, int height, byte[]? bytes = null) =>
+        BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, bytes ?? new byte[width * height * 4], width * 4);
+
+    private static void Save(string path, BitmapEncoder encoder, BitmapFrame frame)
+    {
+        encoder.Frames.Add(frame);
+        using var stream = File.Create(path);
+        encoder.Save(stream);
+    }
+
+    private static void Check(bool condition, string name)
+    {
+        if (!condition)
+            throw new Exception($"Check failed: {name}");
+    }
+}

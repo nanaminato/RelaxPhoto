@@ -2,12 +2,39 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="RelaxPhoto" Height="720" Width="1100" MinWidth="480" MinHeight="320"
-        WindowStartupLocation="CenterScreen" Background="#171717" Foreground="#F0F0F0">
-    <Grid>
-        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="RelaxPhoto" FontSize="30" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-            <TextBlock Text="Project scaffold — implement the viewer per docs/V1-SPEC.md"
-                       Margin="0,14,0,0" Foreground="#AAAAAA" TextAlignment="Center"/>
-        </StackPanel>
-    </Grid>
+        WindowStartupLocation="CenterScreen" AllowDrop="True"
+        PreviewKeyDown="OnKeyDown" DragOver="OnDragOver" Drop="OnDrop"
+        Background="{DynamicResource Chrome}" Foreground="{DynamicResource Ink}">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Margin" Value="2"/>
+            <Setter Property="Padding" Value="10,5"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel>
+        <WrapPanel x:Name="Toolbar" DockPanel.Dock="Top" Margin="8,5">
+            <Button Click="OnOpen" Content="Open…" ToolTip="Ctrl+O"/>
+            <Button Click="OnPrevious" Content="Previous" ToolTip="Left arrow"/>
+            <Button Click="OnNext" Content="Next" ToolTip="Right arrow"/>
+            <Button Click="OnFit" Content="Fit" ToolTip="Ctrl+0"/>
+            <Button Click="OnActual" Content="1:1" ToolTip="Ctrl+1"/>
+            <Button Click="OnRotate" Content="Rotate" ToolTip="R"/>
+            <Button Click="OnCopy" Content="Copy" ToolTip="Ctrl+C"/>
+            <Button Click="OnFullscreen" Content="Fullscreen" ToolTip="F11"/>
+            <Button Click="OnTheme" Content="Light theme" x:Name="ThemeButton"/>
+        </WrapPanel>
+        <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Margin="12,7"
+                   TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+        <Grid x:Name="Viewport" ClipToBounds="True" Background="{DynamicResource Surface}"
+              SizeChanged="OnViewportSize" MouseWheel="OnWheel"
+              MouseLeftButtonDown="OnPanStart" MouseLeftButtonUp="OnPanEnd"
+              MouseMove="OnPanMove" LostMouseCapture="OnPanEnd">
+            <Canvas IsHitTestVisible="False">
+                <Image x:Name="Picture" Stretch="Fill" RenderTransformOrigin="0.5,0.5"/>
+            </Canvas>
+            <TextBlock x:Name="Message" Text="Open an image or drop it here."
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       TextWrapping="Wrap" Margin="24" FontSize="17" IsHitTestVisible="False"/>
+        </Grid>
+    </DockPanel>
 </Window>

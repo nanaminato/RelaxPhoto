@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="src/RelaxPhoto/RelaxPhoto.csproj" />
+  <Project Path="tests/RelaxPhoto.Tests/RelaxPhoto.Tests.csproj" />
 </Solution>

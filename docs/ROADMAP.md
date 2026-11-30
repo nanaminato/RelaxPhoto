@@ -9,17 +9,18 @@
 
 ## Stage 1 — V1 image viewer (P0)
 
-- [ ] Open local files by command-line, Open dialog, drag/drop
-- [ ] JPEG, PNG, BMP, GIF, TIFF via WIC; detect WebP codec instead of assuming
-- [ ] First-image display, EXIF orientation, invalid/corrupt/large-file handling
-- [ ] Fit-window, true physical 1:1, cursor-anchored wheel zoom, drag pan, rotate and fullscreen
-- [ ] Keyboard commands, same-directory next/previous images, predictable ordering
-- [ ] Asynchronous loading, cancellation and stale-result prevention; bounded neighbor cache
-- [ ] Display basic filename, dimensions, zoom, and dark/light theme
-- [ ] High DPI and multi-monitor handling, no prolonged source file locks
-- [ ] Optional OS-respecting file association guidance, not forced registration
-- [ ] Automated tests, Windows CI, Server Desktop Experience verification
-- [ ] Publish framework-dependent and self-contained win-x64 builds; measure sizes/startup/memory
+- [x] Open local files by command-line, Open dialog, drag/drop
+- [x] JPEG, PNG, BMP, GIF, TIFF via WIC; detect WebP codec instead of assuming
+- [x] First-image display, EXIF orientation, invalid/corrupt/large-file handling
+- [x] Fit-window, true physical 1:1, cursor-anchored wheel zoom, drag pan, rotate and fullscreen
+- [x] Keyboard commands, same-directory next/previous images, predictable ordering
+- [x] Asynchronous loading, cancellation and stale-result prevention; bounded neighbor cache
+- [x] Display basic filename, dimensions, zoom, and dark/light theme
+- [x] High DPI and multi-monitor handling, no prolonged source file locks
+- [x] Optional OS-respecting file association guidance, not forced registration
+- [ ] Windows Server 2022/2025 Desktop Experience interactive verification
+- [x] Publish framework-dependent and self-contained win-x64 builds; measure sizes/startup/memory
+- [x] Automated Windows test harness and CI workflow integration
 
 **V1 gate:** core flows work, 4K/8K tested, responsive and correct SDR rendering, CI passes and artifacts produced; any unavailable server/manual tests clearly marked.
 
