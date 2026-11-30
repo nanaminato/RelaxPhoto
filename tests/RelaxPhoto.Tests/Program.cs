@@ -177,9 +177,18 @@ internal static class Program
         var viewport = (FrameworkElement)window.FindName("Viewport");
         var message = (TextBlock)window.FindName("Message");
         var language = (Button)window.FindName("LanguageButton");
+        var theme = (Button)window.FindName("ThemeButton");
+        var darkBackground = viewport.GetValue(Panel.BackgroundProperty);
+        Check(Equals(theme.ToolTip, "Switch to light theme"), "Dark theme switch prompt");
         Check(message.Text == "Drop a photo here", "English empty state");
         language.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(message.Text == "将图片拖到这里" && Equals(language.Content, "中"), "Chinese language switch");
+        theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(!Equals(darkBackground, viewport.GetValue(Panel.BackgroundProperty)) &&
+            Equals(theme.ToolTip, "切换到深色主题"), "Light theme and Chinese switch prompt");
+        theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(Equals(((SolidColorBrush)darkBackground).Color,
+            ((SolidColorBrush)viewport.GetValue(Panel.BackgroundProperty)).Color), "Dark theme restored");
         language.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         window.OpenFile(corrupt);
         WaitFor(() => message.Text.Contains("could not be opened"), "Error state");

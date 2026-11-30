@@ -498,7 +498,10 @@ public partial class MainWindow : Window
         Resources["Muted"] = new SolidColorBrush(dark ? Color.FromRgb(170, 181, 191) : Color.FromRgb(74, 89, 104));
         Resources["Hover"] = new SolidColorBrush(dark ? Color.FromRgb(59, 68, 77) : Color.FromRgb(215, 227, 231));
         Resources["Line"] = new SolidColorBrush(dark ? Color.FromRgb(52, 60, 68) : Color.FromRgb(208, 219, 222));
-        Resources["Accent"] = new SolidColorBrush(dark ? Color.FromRgb(120, 219, 199) : Color.FromRgb(79, 180, 158));
+        Resources["Accent"] = new SolidColorBrush(dark ? Color.FromRgb(120, 219, 199) : Color.FromRgb(0, 102, 79));
+        Resources["AccentPlate"] = new SolidColorBrush(dark ? Color.FromRgb(38, 65, 62) : Color.FromRgb(222, 244, 238));
+        ThemeButton.SetResourceReference(ToolTipProperty, dark ? "UseLightTheme" : "UseDarkTheme");
+        ThemeIcon.SetResourceReference(System.Windows.Shapes.Path.DataProperty, dark ? "SunIcon" : "MoonIcon");
         Refresh();
     }
 
