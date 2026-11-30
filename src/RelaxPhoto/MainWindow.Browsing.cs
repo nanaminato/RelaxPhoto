@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
@@ -11,6 +12,66 @@ namespace RelaxPhoto;
 
 public partial class MainWindow
 {
+    private void OnDelete(object sender, RoutedEventArgs e) => DeleteCurrentPhoto();
+
+    private void DeleteCurrentPhoto()
+    {
+        if (!DeleteButton.IsEnabled || paths.Length == 0)
+            return;
+
+        string path = paths[index];
+        string prompt = string.Format(displayCulture, Text("DeleteConfirm"), Path.GetFileName(path));
+        if (MessageBox.Show(this, prompt, Text("DeleteTitle"), MessageBoxButton.YesNo,
+            MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            if (!RecycleBin.MoveFile(path, new WindowInteropHelper(this).Handle))
+            {
+                ShowDeleteFailure();
+                return;
+            }
+        }
+        catch (Exception error) when (IsImageError(error))
+        {
+            ShowDeleteFailure();
+            return;
+        }
+
+        int removedIndex = Array.FindIndex(paths, item => StringComparer.Ordinal.Equals(item, path));
+        if (removedIndex < 0)
+            return;
+        paths = paths.Where((_, position) => position != removedIndex).ToArray();
+        cache.Remove(path);
+        thumbnailCache.Remove(path);
+        if (paths.Length > 0)
+        {
+            index = Math.Min(removedIndex, paths.Length - 1);
+            SelectPhoto();
+            return;
+        }
+
+        selection?.Cancel();
+        stripRequest?.Cancel();
+        RemoveHdrHost();
+        index = 0;
+        bitmap = null;
+        Picture.Source = null;
+        photoProperties = null;
+        filmstripOpen = detailsOpen = false;
+        Thumbnails.Children.Clear();
+        UpdatePanelVisibility();
+        PhotoTitle.Text = Title;
+        Status.Text = "";
+        ZoomLabel.Text = "—";
+        SetMessage("Empty");
+        Refresh();
+    }
+
+    private void ShowDeleteFailure() =>
+        MessageBox.Show(this, Text("DeleteFailed"), Text("DeleteTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+
     private void OnFilmstrip(object sender, RoutedEventArgs e)
     {
         filmstripOpen = !filmstripOpen;
@@ -226,6 +287,7 @@ public partial class MainWindow
         var selected = selection;
         string path = paths[index];
         SaveDateButton.IsEnabled = false;
+        Refresh();
         try
         {
             var properties = await Task.Run(() => Photo.UpdateCapturedTime(path, taken));
@@ -246,6 +308,8 @@ public partial class MainWindow
         finally
         {
             SaveDateButton.IsEnabled = true;
+            if (IsLoaded)
+                Refresh();
         }
     }
 }

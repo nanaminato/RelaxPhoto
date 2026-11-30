@@ -46,5 +46,9 @@
   "Cancel": "Cancel",
   "InvalidDate": "Enter a date and time in YYYY-MM-DD HH:MM:SS format.",
   "DateSaved": "Capture time updated.",
-  "EditTaken": "Edit capture time"
+  "EditTaken": "Edit capture time",
+  "Delete": "Delete photo (Del)",
+  "DeleteTitle": "Delete photo",
+  "DeleteConfirm": "Move “{0}” to the Recycle Bin?",
+  "DeleteFailed": "The photo could not be moved to the Recycle Bin."
 }

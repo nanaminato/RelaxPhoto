@@ -118,6 +118,9 @@
                     <Button x:Name="RotateButton" Click="OnRotate" ToolTip="{DynamicResource Rotate}">
                         <Path Style="{StaticResource Icon}" Data="M3 5 A6 6 0 1 1 2 10 M1 2 L1 6 5 6"/>
                     </Button>
+                    <Button x:Name="DeleteButton" Click="OnDelete" ToolTip="{DynamicResource Delete}" IsEnabled="False">
+                        <Path Style="{StaticResource Icon}" Data="M2 4 L14 4 M6 4 L6 2 10 2 10 4 M4 4 L4.8 14 11.2 14 12 4 M7 7 L7 11 M9 7 L9 11"/>
+                    </Button>
                 </StackPanel>
                 <TextBlock Grid.Column="1" x:Name="PhotoTitle" Text="RelaxPhoto" FontWeight="SemiBold"
                            HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0"

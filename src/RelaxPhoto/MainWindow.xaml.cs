@@ -175,7 +175,10 @@ public partial class MainWindow : Window
         finally
         {
             if (ReferenceEquals(directoryScan, scan))
+            {
                 directoryScan = null;
+                Refresh();
+            }
         }
     }
 
@@ -329,6 +332,7 @@ public partial class MainWindow : Window
         var navigationVisibility = hasPath && !fullscreen ? Visibility.Visible : Visibility.Collapsed;
         PreviousButton.Visibility = NextButton.Visibility = navigationVisibility;
         StripButton.IsEnabled = DetailsButton.IsEnabled = hasPath;
+        DeleteButton.IsEnabled = bitmap is not null && directoryScan is null && SaveDateButton.IsEnabled;
         FitButton.IsEnabled = ActualButton.IsEnabled = ZoomInButton.IsEnabled = ZoomOutButton.IsEnabled =
             RotateButton.IsEnabled = ZoomSlider.IsEnabled = bitmap is not null;
         if (!hasPath)
@@ -644,6 +648,7 @@ public partial class MainWindow : Window
             else Close();
         }
         else if (TakenInput.IsKeyboardFocusWithin || ZoomSlider.IsKeyboardFocusWithin) return;
+        else if (key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None) DeleteCurrentPhoto();
         else if (key is Key.Left or Key.Up) Navigate(-1);
         else if (key is Key.Right or Key.Down) Navigate(1);
         else if (key == Key.R && Keyboard.Modifiers == ModifierKeys.None) RotateView();

@@ -46,5 +46,9 @@
   "Cancel": "取消",
   "InvalidDate": "请使用 YYYY-MM-DD HH:MM:SS 格式输入日期和时间。",
   "DateSaved": "拍摄时间已更新。",
-  "EditTaken": "修改拍摄时间"
+  "EditTaken": "修改拍摄时间",
+  "Delete": "删除图片（Del）",
+  "DeleteTitle": "删除图片",
+  "DeleteConfirm": "将“{0}”移入回收站吗？",
+  "DeleteFailed": "无法将这张图片移入回收站。"
 }

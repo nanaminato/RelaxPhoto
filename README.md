@@ -6,6 +6,8 @@ Open an image from Explorer, drop it on the window, or run `RelaxPhoto.exe "C:\P
 
 Use the side arrows or the bottom-left filmstrip to browse the current folder, and drag the zoom slider for finer control. R rotates the view. The details panel includes file and photo metadata, copy path, and Explorer location. For JPEG, TIFF, and PNG, capture time edits use the Windows metadata handler and verify the decoded pixels and updated date before replacing the original file in place. The filesystem modification time is retained.
 
+The toolbar trash icon or Delete key asks for confirmation before sending the current photo to the Windows Recycle Bin.
+
 RelaxPhoto follows the Windows display language and default app color mode. It starts in Simplified Chinese for Chinese display languages and in English for other languages. It uses the light theme if Windows has no app color preference. The title-bar language and sun or moon buttons override the defaults for the current session. Both translations are stored as JSON in the distribution's `Languages` directory.
 
 JPEG, PNG, BMP, GIF and TIFF use Windows WIC. GIF and TIFF display their first frame or page. WebP requires an installed WIC decoder. To associate a format, use Explorer's **Open with** or Windows **Default apps** and select the executable.
