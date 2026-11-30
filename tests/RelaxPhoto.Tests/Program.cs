@@ -59,6 +59,7 @@ internal static class Program
             var alpha = new byte[4];
             Photo.Decode(alphaPath, default).CopyPixels(alpha, 4, 0);
             Check(alpha.SequenceEqual(new byte[] { 128, 0, 0, 128 }), "PNG premultiplied alpha");
+            TestColorProfiles();
 
             var paths = Photo.Browse(jpeg, default);
             Check(Array.IndexOf(paths, jpeg) < Array.FindIndex(paths, path => path.EndsWith("10.png")), "Natural order");
@@ -114,6 +115,30 @@ internal static class Program
         finally
         {
             Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static void TestColorProfiles()
+    {
+        string directory = Path.Combine(AppContext.BaseDirectory, "Profiles");
+        string display = Path.Combine(directory, "DisplayP3Compat-v2-magic.icc");
+        CheckPixels("DisplayP3Compat-v2-magic", [43, 67, 227, 255, 53, 79, 0, 128, 217, 116, 90, 255]);
+        CheckPixels("AdobeCompat-v2", [50, 79, 241, 255, 54, 78, 0, 128, 214, 116, 85, 255]);
+        CheckPixels("sRGB-v2-magic", [55, 80, 210, 255, 55, 78, 23, 128, 210, 115, 95, 255]);
+        CheckPixels("untagged", [55, 80, 210, 255, 55, 78, 23, 128, 210, 115, 95, 255]);
+        CheckPixels("untagged", [64, 89, 195, 255, 57, 77, 40, 128, 204, 114, 99, 255], display);
+        CheckPixels("malformed", [55, 80, 210, 255, 55, 78, 23, 128, 210, 115, 95, 255]);
+        CheckPixels("DisplayP3Compat-v2-magic", [43, 67, 227, 255, 53, 79, 0, 128, 217, 116, 90, 255],
+            Path.Combine(directory, "missing.icc"));
+
+        void CheckPixels(string name, byte[] expected, string? profile = null)
+        {
+            var image = Photo.Decode(Path.Combine(directory, name + ".png"), default, displayProfile: profile);
+            var actual = new byte[expected.Length];
+            image.CopyPixels(actual, actual.Length, 0);
+            for (int i = 0; i < actual.Length; i++)
+                Check(Math.Abs(actual[i] - expected[i]) <= (i % 4 == 3 ? 0 : 3),
+                    $"ICC {name} → {profile ?? "sRGB"} channel {i}: {actual[i]} versus {expected[i]}");
         }
     }
 

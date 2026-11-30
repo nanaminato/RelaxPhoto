@@ -5,7 +5,7 @@
 - [x] Minimal .NET 10 WPF skeleton and solution
 - [x] Agent instructions, requirements and advanced imaging plan
 - [x] Windows CI and publish script
-- [ ] Windows CI actually executed (not yet verified)
+- [x] Windows CI executed with both win-x64 artifacts
 
 ## Stage 1 — V1 image viewer (P0)
 
@@ -26,7 +26,7 @@
 
 ## Stage 2 — V1.1 (start immediately after V1 gate)
 
-- [ ] ICC: source profile extraction; monitor-aware output; color conversion & reference tests
+- [x] ICC: source profile extraction; monitor-aware output; color conversion & reference tests
 - [ ] HDR: HDR source/decode and real extended-range display output; SDR tone mapping and hardware tests
 - [ ] Direct2D: prototype accelerated viewer only where profiling proves improvements; WPF fallback
 - [ ] Validate multi-monitor, mixed SDR/HDR, DPI changes, GPU/device loss and Windows Server/RDP scenarios

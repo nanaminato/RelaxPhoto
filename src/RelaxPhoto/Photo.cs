@@ -11,7 +11,8 @@ internal static partial class Photo
     private const long MaxPixels = 40_000_000;
     private const int MaxDimension = 16_384;
 
-    internal static BitmapSource Decode(string path, CancellationToken token, long byteLimit = long.MaxValue)
+    internal static BitmapSource Decode(string path, CancellationToken token, long byteLimit = long.MaxValue,
+        string? displayProfile = null)
     {
         token.ThrowIfCancellationRequested();
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -29,7 +30,8 @@ internal static partial class Photo
 
         token.ThrowIfCancellationRequested();
         var transform = OrientationTransform(ReadOrientation(frame));
-        BitmapSource pixels = new FormatConvertedBitmap(frame, PixelFormats.Pbgra32, null, 0);
+        BitmapSource pixels = new FormatConvertedBitmap(DisplayColor.Convert(frame, displayProfile),
+            PixelFormats.Pbgra32, null, 0);
         if (!transform.Value.IsIdentity)
             pixels = new TransformedBitmap(pixels, transform);
 
