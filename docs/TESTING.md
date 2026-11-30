@@ -1,6 +1,6 @@
 # Tests / benchmark protocol
 
-Windows GitHub Actions performs Release build, test and two win-x64 publishes. Actual Windows Server/Desktop and HDR monitor tests are manual and must be marked unverified until run.
+The GitHub-hosted Windows Server 2022 and 2025 matrix runs the Release build, noninteractive tests and both win-x64 publishes. Interactive Desktop Experience and HDR monitor tests require a separate desktop session.
 
 | Test | Cases |
 | --- | --- |
