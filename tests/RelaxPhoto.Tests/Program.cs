@@ -166,6 +166,11 @@ internal static class Program
 
     private static void TestWindow(string folder, string jpeg, string corrupt, string hdrPath)
     {
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("zh-CN");
+        var chineseWindow = new MainWindow();
+        Check(Equals(((Button)chineseWindow.FindName("LanguageButton")).Content, "中"),
+            "Initial language follows Chinese display culture");
+        chineseWindow.Close();
         System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var start = Stopwatch.StartNew();
@@ -178,17 +183,19 @@ internal static class Program
         var message = (TextBlock)window.FindName("Message");
         var language = (Button)window.FindName("LanguageButton");
         var theme = (Button)window.FindName("ThemeButton");
-        var darkBackground = viewport.GetValue(Panel.BackgroundProperty);
-        Check(Equals(theme.ToolTip, "Switch to light theme"), "Dark theme switch prompt");
+        bool systemDark = MainWindow.SystemPrefersDarkTheme();
+        var initialBackground = (SolidColorBrush)viewport.GetValue(Panel.BackgroundProperty);
+        Check(Equals(theme.ToolTip, systemDark ? "Switch to light theme" : "Switch to dark theme"),
+            "Initial theme follows Windows app mode");
         Check(message.Text == "Drop a photo here", "English empty state");
         language.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(message.Text == "将图片拖到这里" && Equals(language.Content, "中"), "Chinese language switch");
         theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(!Equals(darkBackground, viewport.GetValue(Panel.BackgroundProperty)) &&
-            Equals(theme.ToolTip, "切换到深色主题"), "Light theme and Chinese switch prompt");
+        Check(!Equals(initialBackground, viewport.GetValue(Panel.BackgroundProperty)) &&
+            Equals(theme.ToolTip, systemDark ? "切换到深色主题" : "切换到浅色主题"), "Theme and Chinese switch prompt");
         theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-        Check(Equals(((SolidColorBrush)darkBackground).Color,
-            ((SolidColorBrush)viewport.GetValue(Panel.BackgroundProperty)).Color), "Dark theme restored");
+        Check(initialBackground.Color == ((SolidColorBrush)viewport.GetValue(Panel.BackgroundProperty)).Color,
+            "Initial theme restored");
         language.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         window.OpenFile(corrupt);
         WaitFor(() => message.Text.Contains("could not be opened"), "Error state");

@@ -4,7 +4,7 @@ Lightweight, Windows-only photo viewer built with C# / .NET 10 / WPF.
 
 Open an image from Explorer, drop it on the window, or run `RelaxPhoto.exe "C:\Photos\image.png"`. Browse neighboring images with the arrow keys. Use Ctrl+0 to fit, Ctrl+1 for physical 1:1, the wheel to zoom, and drag to pan. See [testing and platform verification](docs/TESTING.md) for measured results.
 
-RelaxPhoto starts in Simplified Chinese when the Windows display language is Chinese and in English otherwise. Use the title-bar language button to switch languages and the sun or moon button to switch between light and dark. These choices apply to the current session. Both translations are stored as JSON in the distribution's `Languages` directory.
+RelaxPhoto follows the Windows display language and default app color mode. It starts in Simplified Chinese for Chinese display languages and in English for other languages. It uses the light theme if Windows has no app color preference. The title-bar language and sun or moon buttons override the defaults for the current session. Both translations are stored as JSON in the distribution's `Languages` directory.
 
 JPEG, PNG, BMP, GIF and TIFF use Windows WIC. GIF and TIFF display their first frame or page. WebP requires an installed WIC decoder. To associate a format, use Explorer's **Open with** or Windows **Default apps** and select the executable.
 

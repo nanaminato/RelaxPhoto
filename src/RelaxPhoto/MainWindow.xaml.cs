@@ -35,7 +35,8 @@ public partial class MainWindow : Window
     private double zoom = 1;
     private Vector offset;
     private bool fit = true;
-    private bool dark = true;
+    private bool dark;
+    private bool themeOverridden;
     private bool fullscreen;
     private WindowState previousState;
     private Point? dragPoint;
@@ -56,6 +57,7 @@ public partial class MainWindow : Window
         chrome = WindowChrome.GetWindowChrome(this);
         Resources.MergedDictionaries.Add(translations);
         ApplyLanguage(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh");
+        dark = SystemPrefersDarkTheme();
         profileTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
         profileTimer.Tick += (_, _) => UpdateDisplayProfile();
         SourceInitialized += (_, _) =>
@@ -86,6 +88,15 @@ public partial class MainWindow : Window
         {
             displayChanged = true;
             ScheduleProfileCheck();
+        }
+        if (message == 0x001A && !themeOverridden)
+        {
+            bool systemDark = SystemPrefersDarkTheme();
+            if (dark != systemDark)
+            {
+                dark = systemDark;
+                ApplyTheme();
+            }
         }
         return 0;
     }
@@ -486,8 +497,23 @@ public partial class MainWindow : Window
 
     private void OnTheme(object sender, RoutedEventArgs e)
     {
+        themeOverridden = true;
         dark = !dark;
         ApplyTheme();
+    }
+
+    internal static bool SystemPrefersDarkTheme()
+    {
+        try
+        {
+            return Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                "AppsUseLightTheme", 1) is 0;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return false;
+        }
     }
 
     private void ApplyTheme()
