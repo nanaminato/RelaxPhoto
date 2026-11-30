@@ -1,0 +1,38 @@
+name: Windows build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore RelaxPhoto.slnx
+      - name: Build
+        run: dotnet build RelaxPhoto.slnx -c Release --no-restore
+      - name: Test
+        run: dotnet test RelaxPhoto.slnx -c Release --no-build
+      - name: Publish framework-dependent
+        run: pwsh ./scripts/publish-win-x64.ps1 -Mode framework-dependent
+      - name: Publish self-contained
+        run: pwsh ./scripts/publish-win-x64.ps1 -Mode self-contained
+      - name: Measure package sizes
+        shell: pwsh
+        run: |
+          foreach ($mode in @('framework-dependent', 'self-contained')) {
+            $path = "artifacts/publish/win-x64/$mode"
+            $bytes = (Get-ChildItem $path -Recurse -File | Measure-Object -Property Length -Sum).Sum
+            Write-Host "$mode total bytes: $bytes"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RelaxPhoto-win-x64
+          path: artifacts/publish/win-x64/
+          retention-days: 7
