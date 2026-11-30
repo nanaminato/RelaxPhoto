@@ -4,8 +4,10 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace RelaxPhoto;
@@ -17,6 +19,8 @@ public partial class MainWindow : Window
     private CancellationTokenSource? selection;
     private CancellationTokenSource? directoryScan;
     private bool prefetchStarted;
+    private readonly DispatcherTimer profileTimer;
+    private string? displayProfile;
     private string[] paths = [];
     private int index;
     private BitmapSource? bitmap;
@@ -32,17 +36,52 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        profileTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+        profileTimer.Tick += (_, _) => UpdateDisplayProfile();
+        SourceInitialized += (_, _) =>
+        {
+            UpdateDisplayProfile();
+            ((HwndSource)PresentationSource.FromVisual(this)).AddHook(DisplayMessage);
+        };
+        LocationChanged += (_, _) => ScheduleProfileCheck();
+        Activated += (_, _) => ScheduleProfileCheck();
         ApplyTheme();
         RenderOptions.SetBitmapScalingMode(Picture, BitmapScalingMode.HighQuality);
         DpiChanged += (_, _) => Refresh();
         Closed += (_, _) =>
         {
             directoryScan?.Cancel();
+            profileTimer.Stop();
             selection?.Cancel();
             selection?.Dispose();
             selection = null;
             cache.Clear();
         };
+    }
+
+    private nint DisplayMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
+    {
+        if (message is 0x007E or 0x001A) // WM_DISPLAYCHANGE / WM_SETTINGCHANGE
+            ScheduleProfileCheck();
+        return 0;
+    }
+
+    private void ScheduleProfileCheck()
+    {
+        profileTimer.Stop();
+        profileTimer.Start();
+    }
+
+    private void UpdateDisplayProfile()
+    {
+        profileTimer.Stop();
+        var profile = DisplayColor.GetProfile(new WindowInteropHelper(this).Handle);
+        if (StringComparer.OrdinalIgnoreCase.Equals(displayProfile, profile))
+            return;
+        displayProfile = profile;
+        cache.Clear();
+        if (paths.Length > 0)
+            SelectPhoto(preserveView: true);
     }
 
     internal async void OpenFile(string input)
@@ -89,7 +128,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void SelectPhoto()
+    private async void SelectPhoto(bool preserveView = false)
     {
         selection?.Cancel();
         selection?.Dispose();
@@ -103,14 +142,17 @@ public partial class MainWindow : Window
         var elapsed = Stopwatch.StartNew();
         try
         {
-            bitmap = null;
-            Picture.Source = null;
-            Message.Text = "Loading image…";
-            fit = true;
-            turns = 0;
-            offset = default;
+            if (!preserveView)
+            {
+                bitmap = null;
+                Picture.Source = null;
+                Message.Text = "Loading image…";
+                fit = true;
+                turns = 0;
+                offset = default;
+            }
             Refresh();
-            var loaded = cached ?? await DecodeAsync(path, token);
+            var loaded = cached ?? await DecodeAsync(path, displayProfile, token);
             if (token.IsCancellationRequested)
                 return;
             bitmap = loaded;
@@ -136,12 +178,13 @@ public partial class MainWindow : Window
         or System.Security.SecurityException or NotSupportedException or ArgumentException or InvalidOperationException
         or COMException or FileFormatException or OverflowException;
 
-    private async Task<BitmapSource> DecodeAsync(string path, CancellationToken token, long byteLimit = long.MaxValue)
+    private async Task<BitmapSource> DecodeAsync(string path, string? profile, CancellationToken token,
+        long byteLimit = long.MaxValue)
     {
         await decoder.WaitAsync(token);
         try
         {
-            return await Task.Run(() => Photo.Decode(path, token, byteLimit), token);
+            return await Task.Run(() => Photo.Decode(path, token, byteLimit, profile), token);
         }
         finally
         {
@@ -153,10 +196,13 @@ public partial class MainWindow : Window
     {
         if (bitmap is null || selection is null || paths.Length < 2 || prefetchStarted)
             return;
+        if (!cache.ContainsKey(paths[index]))
+            return;
         prefetchStarted = true;
 
         var active = selection;
         var token = active.Token;
+        var profile = displayProfile;
         var current = bitmap;
         string neighbor = paths[index + 1 < paths.Length ? index + 1 : index - 1];
         if (cache.ContainsKey(neighbor))
@@ -168,7 +214,7 @@ public partial class MainWindow : Window
             await Task.Delay(180, token);
             if (cache.ContainsKey(neighbor))
                 return;
-            var image = await DecodeAsync(neighbor, token, Photo.CacheBudget - Bytes(current));
+            var image = await DecodeAsync(neighbor, profile, token, Photo.CacheBudget - Bytes(current));
             if (!token.IsCancellationRequested && ReferenceEquals(current, bitmap) &&
                 Bytes(current) + Bytes(image) <= Photo.CacheBudget)
                 cache[neighbor] = image;
@@ -333,17 +379,25 @@ public partial class MainWindow : Window
         Refresh();
     }
 
-    private void Copy()
+    private async void Copy()
     {
-        if (bitmap is null)
+        if (bitmap is null || selection is null)
             return;
+        var token = selection.Token;
+        var rotation = turns;
         try
         {
-            Clipboard.SetImage(turns == 0 ? bitmap : new TransformedBitmap(bitmap, new RotateTransform(turns * 90)));
+            var pixels = displayProfile is null ? bitmap : await DecodeAsync(paths[index], null, token);
+            if (!token.IsCancellationRequested)
+                Clipboard.SetImage(rotation == 0 ? pixels : new TransformedBitmap(pixels, new RotateTransform(rotation * 90)));
         }
-        catch (ExternalException)
+        catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            Status.Text = "The clipboard is busy. Try copying again.";
+        }
+        catch (Exception error) when (error is ExternalException || IsImageError(error))
+        {
+            if (!token.IsCancellationRequested)
+                Status.Text = "Could not copy this image. Check the file and try again.";
         }
     }
 

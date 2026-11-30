@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/RelaxPhoto/RelaxPhoto.csproj"/>
+    <None Update="Profiles/*.png;Profiles/DisplayP3Compat-v2-magic.icc" CopyToOutputDirectory="PreserveNewest"/>
   </ItemGroup>
 </Project>

@@ -11,6 +11,14 @@ These stages start **immediately after V1 acceptance**. Separate PRs preserve re
 - Test sRGB, Display P3, Adobe RGB, untagged and malformed profiles against a trusted color-managed reference; include multi-monitor profile change checks.
 - Unsupported profile -> documented safe fallback, never crash or claim correct color without verifying.
 
+### Implemented SDR color path
+
+WIC reads the frame's embedded color context. Untagged RGB is assumed sRGB. For legacy SDR monitors the viewer obtains the output profile from the active monitor's device context. The window refreshes this profile after movement, activation and display settings messages, invalidates previously converted neighbors, and reloads the current image while retaining its view. WIC converts straight-alpha pixels before EXIF orientation and PBGRA32 materialization. The cached output carries display pixel values. Clipboard copy targets sRGB.
+
+When the display profile is unavailable or unusable, WIC targets sRGB. When the embedded profile cannot be used, the viewer falls back to assumed sRGB. Advanced Color can apply its own compositor transform, and [Windows documents the profile behavior for ICC-aware applications](https://learn.microsoft.com/en-us/windows/win32/wcs/advanced-color-icc-profiles). Physical multi-monitor profile transitions and Advanced Color behavior remain unverified.
+
+The automated test compares Display P3, Adobe RGB, sRGB, untagged, malformed and missing-profile inputs with Little CMS 2.19 reference values. It also tests a P3 destination and exact alpha. The [Compact ICC Profiles](https://github.com/saucecontrol/Compact-ICC-Profiles) fixtures are CC0 and ship only with tests. In the Windows 11 harness, median untagged 4K/8K PNG decode was 13.0/45.1 ms with ICC, against 13.5/49.2 ms on the V1 parent. These separate five-sample runs characterize the untagged fast path and timing variability.
+
 ## 2 — HDR end-to-end
 
 HDR involves **source encoding + high precision processing + actual HDR presentation**. HDR-to-SDR tone mapping is a separate capability, not proof of HDR output.
