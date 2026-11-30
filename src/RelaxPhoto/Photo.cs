@@ -20,14 +20,14 @@ internal static partial class Photo
         token.ThrowIfCancellationRequested();
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         if (stream.Length > 256L * 1024 * 1024)
-            throw new InvalidDataException("The image file exceeds 256 MiB.");
+            throw new ImageLimitException("FileLimit");
 
         var decoder = BitmapDecoder.Create(stream,
             BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
         var frame = decoder.Frames[0];
         if (frame.PixelWidth > MaxDimension || frame.PixelHeight > MaxDimension ||
             (long)frame.PixelWidth * frame.PixelHeight > MaxPixels)
-            throw new InvalidDataException("The image exceeds the supported dimensions (40 megapixels, 16,384 pixels per side).");
+            throw new ImageLimitException("PixelLimit");
         if ((long)frame.PixelWidth * frame.PixelHeight * 4 > byteLimit)
             throw new InvalidDataException("The image exceeds the prefetch memory budget.");
 
@@ -111,4 +111,9 @@ internal static partial class Photo
 
     [LibraryImport("shlwapi.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int StrCmpLogicalW(string left, string right);
+}
+
+internal sealed class ImageLimitException(string resourceKey) : IOException
+{
+    internal string ResourceKey { get; } = resourceKey;
 }

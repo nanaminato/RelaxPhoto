@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Text.Json;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -7,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -31,12 +34,16 @@ public partial class MainWindow : Window
     private BitmapSource? bitmap;
     private double zoom = 1;
     private Vector offset;
-    private int turns;
     private bool fit = true;
     private bool dark = true;
     private bool fullscreen;
     private WindowState previousState;
     private Point? dragPoint;
+    private readonly WindowChrome chrome;
+    private readonly ResourceDictionary translations = new();
+    private bool chinese;
+    private string? messageKey = "Empty";
+    private CultureInfo displayCulture = CultureInfo.InvariantCulture;
 
     public MainWindow() : this(false)
     {
@@ -46,6 +53,9 @@ public partial class MainWindow : Window
     {
         this.hdrEnabled = hdrEnabled;
         InitializeComponent();
+        chrome = WindowChrome.GetWindowChrome(this);
+        Resources.MergedDictionaries.Add(translations);
+        ApplyLanguage(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh");
         profileTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
         profileTimer.Tick += (_, _) => UpdateDisplayProfile();
         SourceInitialized += (_, _) =>
@@ -112,7 +122,7 @@ public partial class MainWindow : Window
         }
         catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException)
         {
-            Message.Text = "Invalid file path.";
+            SetMessage("Invalid");
             return;
         }
 
@@ -166,9 +176,8 @@ public partial class MainWindow : Window
             {
                 bitmap = null;
                 Picture.Source = null;
-                Message.Text = "Loading image…";
+                SetMessage("Loading");
                 fit = true;
-                turns = 0;
                 offset = default;
             }
             Refresh();
@@ -179,7 +188,7 @@ public partial class MainWindow : Window
                 return;
             bitmap = loaded.Item1;
             Picture.Source = bitmap;
-            Message.Text = "";
+            SetMessage(null);
             cache[path] = bitmap;
             if (loaded.Item2 is { } hdr)
             {
@@ -203,8 +212,7 @@ public partial class MainWindow : Window
         catch (Exception error) when (IsImageError(error))
         {
             if (!token.IsCancellationRequested)
-                Message.Text = error is InvalidDataException ? error.Message :
-                    "This image could not be opened. Check that the file exists and a Windows image codec supports it.";
+                SetMessage(error is ImageLimitException limit ? limit.ResourceKey : "Failed");
         }
     }
 
@@ -275,17 +283,22 @@ public partial class MainWindow : Window
 
     private void Refresh()
     {
-        if (paths.Length == 0)
+        bool hasPath = paths.Length > 0;
+        PreviousButton.IsEnabled = hasPath && index > 0;
+        NextButton.IsEnabled = hasPath && index < paths.Length - 1;
+        FitButton.IsEnabled = ActualButton.IsEnabled = ZoomInButton.IsEnabled = ZoomOutButton.IsEnabled = bitmap is not null;
+        if (!hasPath)
             return;
 
-        Status.Text = $"{Path.GetFileName(paths[index])}   ·   {index + 1}/{paths.Length}";
+        PhotoTitle.Text = Path.GetFileName(paths[index]);
+        Status.Text = string.Format(displayCulture, Text("Position"), index + 1, paths.Length);
+        ZoomLabel.Text = "—";
         if (bitmap is null || Viewport.ActualWidth <= 0 || Viewport.ActualHeight <= 0)
             return;
 
         var dpi = VisualTreeHelper.GetDpi(Viewport);
-        bool sideways = turns % 2 != 0;
-        int width = sideways ? bitmap.PixelHeight : bitmap.PixelWidth;
-        int height = sideways ? bitmap.PixelWidth : bitmap.PixelHeight;
+        int width = bitmap.PixelWidth;
+        int height = bitmap.PixelHeight;
         if (fit)
             zoom = Math.Min(1, Math.Min(Viewport.ActualWidth * dpi.DpiScaleX / width,
                 Viewport.ActualHeight * dpi.DpiScaleY / height));
@@ -296,7 +309,6 @@ public partial class MainWindow : Window
         double boundY = Math.Max(0, (height * scaleY - Viewport.ActualHeight) / 2);
         offset = new Vector(Math.Clamp(offset.X, -boundX, boundX), Math.Clamp(offset.Y, -boundY, boundY));
         var matrix = Matrix.Identity;
-        matrix.Rotate(turns * 90);
         matrix.Scale(scaleX, scaleY);
         Picture.RenderTransform = new MatrixTransform(matrix);
         Picture.Width = bitmap.PixelWidth;
@@ -305,7 +317,7 @@ public partial class MainWindow : Window
         double centerY = Viewport.ActualHeight / 2 + offset.Y;
         if (zoom == 1 && PresentationSource.FromVisual(Viewport) is not null)
         {
-            // Align the rotated image edges to the device pixel grid.
+            // Align the image edges to the device pixel grid.
             var origin = Viewport.PointToScreen(default);
             double left = origin.X + centerX * dpi.DpiScaleX - width / 2.0;
             double top = origin.Y + centerY * dpi.DpiScaleY - height / 2.0;
@@ -314,7 +326,8 @@ public partial class MainWindow : Window
         }
         Canvas.SetLeft(Picture, centerX - bitmap.PixelWidth / 2.0);
         Canvas.SetTop(Picture, centerY - bitmap.PixelHeight / 2.0);
-        Status.Text += $"   ·   {width} × {height}   ·   {zoom:P0}";
+        Status.Text = string.Format(displayCulture, Text("Metadata"), index + 1, paths.Length, width, height);
+        ZoomLabel.Text = zoom.ToString("P0", displayCulture);
         ScheduleHdrDraw(centerX, centerY, dpi, matrix, bitmap.PixelWidth, bitmap.PixelHeight);
     }
 
@@ -414,9 +427,63 @@ public partial class MainWindow : Window
     private void OnNext(object sender, RoutedEventArgs e) => Navigate(1);
     private void OnFit(object sender, RoutedEventArgs e) => ResetView(true);
     private void OnActual(object sender, RoutedEventArgs e) => ResetView(false);
-    private void OnRotate(object sender, RoutedEventArgs e) => Rotate();
-    private void OnCopy(object sender, RoutedEventArgs e) => Copy();
     private void OnFullscreen(object sender, RoutedEventArgs e) => ToggleFullscreen();
+    private void OnZoomIn(object sender, RoutedEventArgs e) => ZoomAtCenter(1.2);
+    private void OnZoomOut(object sender, RoutedEventArgs e) => ZoomAtCenter(1 / 1.2);
+    private void OnMinimize(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+    private void OnMaximize(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized)
+            SystemCommands.RestoreWindow(this);
+        else
+            SystemCommands.MaximizeWindow(this);
+    }
+    private void OnClose(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
+    private void OnLanguage(object sender, RoutedEventArgs e) => ApplyLanguage(!chinese);
+
+    private void ApplyLanguage(bool useChinese)
+    {
+        chinese = useChinese;
+        displayCulture = CultureInfo.GetCultureInfo(chinese ? "zh-CN" : "en-US");
+        translations.Clear();
+        LoadLanguage("en");
+        if (chinese)
+            LoadLanguage("zh-Hans");
+        SetMessage(messageKey);
+        Refresh();
+    }
+
+    private void LoadLanguage(string language)
+    {
+        try
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "Languages", language + ".json");
+            using var stream = File.OpenRead(path);
+            var entries = JsonSerializer.Deserialize<Dictionary<string, string>>(stream);
+            if (entries is not null)
+                foreach (var entry in entries)
+                    translations[entry.Key] = entry.Value;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException)
+        {
+            Trace.WriteLine($"RelaxPhoto could not load language {language}: {error.Message}");
+        }
+    }
+
+    private string Text(string key) => translations[key] as string ?? key;
+
+    private void SetMessage(string? key)
+    {
+        messageKey = key;
+        Message.Text = key is null ? string.Empty : Text(key);
+        CenterState.Visibility = key is null ? Visibility.Collapsed : Visibility.Visible;
+        EmptyMark.Visibility = EmptyHint.Visibility = key == "Empty" ? Visibility.Visible : Visibility.Collapsed;
+        EmptyOpen.Visibility = key is null or "Loading" ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ZoomAtCenter(double factor) =>
+        ZoomAt(factor, new Point(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2));
+
     private void OnTheme(object sender, RoutedEventArgs e)
     {
         dark = !dark;
@@ -425,10 +492,16 @@ public partial class MainWindow : Window
 
     private void ApplyTheme()
     {
-        Resources["Chrome"] = new SolidColorBrush(dark ? Color.FromRgb(34, 36, 40) : Color.FromRgb(242, 243, 245));
-        Resources["Surface"] = new SolidColorBrush(dark ? Color.FromRgb(18, 19, 21) : Color.FromRgb(224, 226, 230));
+        Resources["Chrome"] = new SolidColorBrush(dark ? Color.FromRgb(31, 34, 40) : Color.FromRgb(250, 251, 251));
+        Resources["Surface"] = new SolidColorBrush(dark ? Color.FromRgb(17, 19, 23) : Color.FromRgb(232, 237, 239));
         Resources["Ink"] = dark ? Brushes.WhiteSmoke : Brushes.Black;
-        ThemeButton.Content = dark ? "Light theme" : "Dark theme";
+        Resources["Muted"] = new SolidColorBrush(dark ? Color.FromRgb(170, 181, 191) : Color.FromRgb(74, 89, 104));
+        Resources["Hover"] = new SolidColorBrush(dark ? Color.FromRgb(59, 68, 77) : Color.FromRgb(215, 227, 231));
+        Resources["Line"] = new SolidColorBrush(dark ? Color.FromRgb(52, 60, 68) : Color.FromRgb(208, 219, 222));
+        Resources["Accent"] = new SolidColorBrush(dark ? Color.FromRgb(120, 219, 199) : Color.FromRgb(0, 102, 79));
+        Resources["AccentPlate"] = new SolidColorBrush(dark ? Color.FromRgb(38, 65, 62) : Color.FromRgb(222, 244, 238));
+        ThemeButton.SetResourceReference(ToolTipProperty, dark ? "UseLightTheme" : "UseDarkTheme");
+        ThemeIcon.SetResourceReference(System.Windows.Shapes.Path.DataProperty, dark ? "SunIcon" : "MoonIcon");
         Refresh();
     }
 
@@ -440,40 +513,11 @@ public partial class MainWindow : Window
         Refresh();
     }
 
-    private void Rotate()
-    {
-        turns = (turns + 1) % 4;
-        offset = default;
-        Refresh();
-    }
-
-    private async void Copy()
-    {
-        if (bitmap is null || selection is null)
-            return;
-        var token = selection.Token;
-        var rotation = turns;
-        try
-        {
-            var pixels = displayProfile is null ? bitmap : (await DecodeAsync(paths[index], null, token)).Sdr;
-            if (!token.IsCancellationRequested)
-                Clipboard.SetImage(rotation == 0 ? pixels : new TransformedBitmap(pixels, new RotateTransform(rotation * 90)));
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-        }
-        catch (Exception error) when (error is ExternalException || IsImageError(error))
-        {
-            if (!token.IsCancellationRequested)
-                Status.Text = "Could not copy this image. Check the file and try again.";
-        }
-    }
-
     private void OpenDialog()
     {
         var dialog = new OpenFileDialog
         {
-            Filter = "Images|*.jpg;*.jpeg;*.jfif;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.jxr;*.wdp;*.hdp|All files|*.*"
+            Filter = $"{Text("Images")}|*.jpg;*.jpeg;*.jfif;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.jxr;*.wdp;*.hdp|{Text("AllFiles")}|*.*"
         };
         if (dialog.ShowDialog(this) == true)
             OpenFile(dialog.FileName);
@@ -485,17 +529,17 @@ public partial class MainWindow : Window
         if (fullscreen)
         {
             previousState = WindowState;
-            WindowStyle = WindowStyle.None;
+            WindowChrome.SetWindowChrome(this, null);
             ResizeMode = ResizeMode.NoResize;
             WindowState = WindowState.Maximized;
         }
         else
         {
-            WindowStyle = WindowStyle.SingleBorderWindow;
+            WindowChrome.SetWindowChrome(this, chrome);
             ResizeMode = ResizeMode.CanResize;
             WindowState = previousState;
         }
-        Toolbar.Visibility = Status.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
+        Toolbar.Visibility = Footer.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)
@@ -503,7 +547,6 @@ public partial class MainWindow : Window
         var key = e.Key;
         bool control = Keyboard.Modifiers == ModifierKeys.Control;
         if (control && key == Key.O) OpenDialog();
-        else if (control && key == Key.C) Copy();
         else if (control && key is Key.D0 or Key.NumPad0) ResetView(true);
         else if (control && key is Key.D1 or Key.NumPad1) ResetView(false);
         else if (key == Key.F11) ToggleFullscreen();
@@ -514,9 +557,8 @@ public partial class MainWindow : Window
         }
         else if (key is Key.Left or Key.Up) Navigate(-1);
         else if (key is Key.Right or Key.Down) Navigate(1);
-        else if (key == Key.R) Rotate();
-        else if (key is Key.Add or Key.OemPlus) ZoomAt(1.2, new Point(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2));
-        else if (key is Key.Subtract or Key.OemMinus) ZoomAt(1 / 1.2, new Point(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2));
+        else if (key is Key.Add or Key.OemPlus) ZoomAtCenter(1.2);
+        else if (key is Key.Subtract or Key.OemMinus) ZoomAtCenter(1 / 1.2);
         else return;
         e.Handled = true;
     }
