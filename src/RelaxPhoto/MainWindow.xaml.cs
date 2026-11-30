@@ -19,6 +19,7 @@ public partial class MainWindow : Window
 {
     private readonly SemaphoreSlim decoder = new(1);
     private readonly Dictionary<string, BitmapSource> cache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, BitmapSource> thumbnailCache = new(StringComparer.Ordinal);
     private CancellationTokenSource? selection;
     private CancellationTokenSource? directoryScan;
     private bool prefetchStarted;
@@ -32,6 +33,12 @@ public partial class MainWindow : Window
     private string[] paths = [];
     private int index;
     private BitmapSource? bitmap;
+    private int quarterTurns;
+    private bool syncingSlider;
+    private bool filmstripOpen;
+    private bool detailsOpen;
+    private CancellationTokenSource? stripRequest;
+    private PhotoProperties? photoProperties;
     private double zoom = 1;
     private Vector offset;
     private bool fit = true;
@@ -73,6 +80,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             directoryScan?.Cancel();
+            stripRequest?.Cancel();
             profileTimer.Stop();
             RemoveHdrHost();
             selection?.Cancel();
@@ -143,6 +151,7 @@ public partial class MainWindow : Window
         paths = [path];
         index = 0;
         cache.Clear();
+        thumbnailCache.Clear();
         SelectPhoto();
         try
         {
@@ -154,6 +163,8 @@ public partial class MainWindow : Window
                 if (index < 0)
                     index = Array.FindIndex(paths, item => StringComparer.OrdinalIgnoreCase.Equals(item, path));
                 Refresh();
+                if (filmstripOpen && bitmap is not null)
+                    LoadFilmstrip();
                 StartPrefetch();
             }
         }
@@ -185,13 +196,21 @@ public partial class MainWindow : Window
             RemoveHdrHost();
             if (!preserveView)
             {
+                stripRequest?.Cancel();
+                photoProperties = null;
+                DateEditor.Visibility = Visibility.Collapsed;
+                Thumbnails.Children.Clear();
+                DetailsFeedback.Text = "";
                 bitmap = null;
                 Picture.Source = null;
                 SetMessage("Loading");
                 fit = true;
+                quarterTurns = 0;
                 offset = default;
             }
             Refresh();
+            if (!preserveView)
+                RenderProperties();
             var loaded = cached is null
                 ? await DecodeAsync(path, displayProfile, token, retainHdr: hdrEnabled && IsHdrCandidate(path))
                 : (cached, (HdrImage?)null);
@@ -224,6 +243,16 @@ public partial class MainWindow : Window
         {
             if (!token.IsCancellationRequested)
                 SetMessage(error is ImageLimitException limit ? limit.ResourceKey : "Failed");
+        }
+        finally
+        {
+            if (!token.IsCancellationRequested)
+            {
+                if (!preserveView && filmstripOpen)
+                    LoadFilmstrip();
+                if (detailsOpen)
+                    LoadProperties();
+            }
         }
     }
 
@@ -297,7 +326,11 @@ public partial class MainWindow : Window
         bool hasPath = paths.Length > 0;
         PreviousButton.IsEnabled = hasPath && index > 0;
         NextButton.IsEnabled = hasPath && index < paths.Length - 1;
-        FitButton.IsEnabled = ActualButton.IsEnabled = ZoomInButton.IsEnabled = ZoomOutButton.IsEnabled = bitmap is not null;
+        var navigationVisibility = hasPath && !fullscreen ? Visibility.Visible : Visibility.Collapsed;
+        PreviousButton.Visibility = NextButton.Visibility = navigationVisibility;
+        StripButton.IsEnabled = DetailsButton.IsEnabled = hasPath;
+        FitButton.IsEnabled = ActualButton.IsEnabled = ZoomInButton.IsEnabled = ZoomOutButton.IsEnabled =
+            RotateButton.IsEnabled = ZoomSlider.IsEnabled = bitmap is not null;
         if (!hasPath)
             return;
 
@@ -308,11 +341,13 @@ public partial class MainWindow : Window
             return;
 
         var dpi = VisualTreeHelper.GetDpi(Viewport);
-        int width = bitmap.PixelWidth;
-        int height = bitmap.PixelHeight;
+        bool sideways = quarterTurns % 2 != 0;
+        int width = sideways ? bitmap.PixelHeight : bitmap.PixelWidth;
+        int height = sideways ? bitmap.PixelWidth : bitmap.PixelHeight;
+        double fitZoom = Math.Min(1, Math.Min(Viewport.ActualWidth * dpi.DpiScaleX / width,
+            Viewport.ActualHeight * dpi.DpiScaleY / height));
         if (fit)
-            zoom = Math.Min(1, Math.Min(Viewport.ActualWidth * dpi.DpiScaleX / width,
-                Viewport.ActualHeight * dpi.DpiScaleY / height));
+            zoom = fitZoom;
 
         double scaleX = zoom / dpi.DpiScaleX;
         double scaleY = zoom / dpi.DpiScaleY;
@@ -320,6 +355,7 @@ public partial class MainWindow : Window
         double boundY = Math.Max(0, (height * scaleY - Viewport.ActualHeight) / 2);
         offset = new Vector(Math.Clamp(offset.X, -boundX, boundX), Math.Clamp(offset.Y, -boundY, boundY));
         var matrix = Matrix.Identity;
+        matrix.Rotate(quarterTurns * 90);
         matrix.Scale(scaleX, scaleY);
         Picture.RenderTransform = new MatrixTransform(matrix);
         Picture.Width = bitmap.PixelWidth;
@@ -339,6 +375,10 @@ public partial class MainWindow : Window
         Canvas.SetTop(Picture, centerY - bitmap.PixelHeight / 2.0);
         Status.Text = string.Format(displayCulture, Text("Metadata"), index + 1, paths.Length, width, height);
         ZoomLabel.Text = zoom.ToString("P0", displayCulture);
+        syncingSlider = true;
+        ZoomSlider.Minimum = Math.Log2(Math.Min(0.02, Math.Min(fitZoom, zoom)));
+        ZoomSlider.Value = Math.Log2(zoom);
+        syncingSlider = false;
         ScheduleHdrDraw(centerX, centerY, dpi, matrix, bitmap.PixelWidth, bitmap.PixelHeight);
     }
 
@@ -379,7 +419,7 @@ public partial class MainWindow : Window
         if (bitmap is null)
             return;
 
-        double next = Math.Clamp(zoom * factor, Math.Min(zoom, 0.02), 16);
+        double next = Math.Clamp(zoom * factor, Math.Pow(2, ZoomSlider.Minimum), 16);
         var fromCenter = point - new Point(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2);
         offset = fromCenter + (offset - fromCenter) * (next / zoom);
         fit = false;
@@ -441,6 +481,22 @@ public partial class MainWindow : Window
     private void OnFullscreen(object sender, RoutedEventArgs e) => ToggleFullscreen();
     private void OnZoomIn(object sender, RoutedEventArgs e) => ZoomAtCenter(1.2);
     private void OnZoomOut(object sender, RoutedEventArgs e) => ZoomAtCenter(1 / 1.2);
+    private void OnZoomSlider(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!syncingSlider && bitmap is not null)
+            ZoomAtCenter(Math.Pow(2, e.NewValue) / zoom);
+    }
+
+    private void OnRotate(object sender, RoutedEventArgs e) => RotateView();
+
+    private void RotateView()
+    {
+        if (bitmap is null)
+            return;
+        quarterTurns = (quarterTurns + 1) % 4;
+        offset = default;
+        Refresh();
+    }
     private void OnMinimize(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
     private void OnMaximize(object sender, RoutedEventArgs e)
     {
@@ -462,6 +518,9 @@ public partial class MainWindow : Window
             LoadLanguage("zh-Hans");
         SetMessage(messageKey);
         Refresh();
+        RenderProperties();
+        if (filmstripOpen)
+            LoadFilmstrip();
     }
 
     private void LoadLanguage(string language)
@@ -566,6 +625,8 @@ public partial class MainWindow : Window
             WindowState = previousState;
         }
         Toolbar.Visibility = Footer.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
+        UpdatePanelVisibility();
+        Refresh();
     }
 
     private void OnKeyDown(object sender, KeyEventArgs e)
@@ -578,11 +639,14 @@ public partial class MainWindow : Window
         else if (key == Key.F11) ToggleFullscreen();
         else if (key == Key.Escape)
         {
-            if (fullscreen) ToggleFullscreen();
+            if (DateEditor.IsVisible) DateEditor.Visibility = Visibility.Collapsed;
+            else if (fullscreen) ToggleFullscreen();
             else Close();
         }
+        else if (TakenInput.IsKeyboardFocusWithin || ZoomSlider.IsKeyboardFocusWithin) return;
         else if (key is Key.Left or Key.Up) Navigate(-1);
         else if (key is Key.Right or Key.Down) Navigate(1);
+        else if (key == Key.R && Keyboard.Modifiers == ModifierKeys.None) RotateView();
         else if (key is Key.Add or Key.OemPlus) ZoomAtCenter(1.2);
         else if (key is Key.Subtract or Key.OemMinus) ZoomAtCenter(1 / 1.2);
         else return;

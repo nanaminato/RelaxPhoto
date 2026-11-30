@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Media;
@@ -18,16 +19,9 @@ internal static partial class Photo
         CancellationToken token, long byteLimit, string? displayProfile, bool retainHdr)
     {
         token.ThrowIfCancellationRequested();
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-        if (stream.Length > 256L * 1024 * 1024)
-            throw new ImageLimitException("FileLimit");
-
-        var decoder = BitmapDecoder.Create(stream,
-            BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
-        var frame = decoder.Frames[0];
-        if (frame.PixelWidth > MaxDimension || frame.PixelHeight > MaxDimension ||
-            (long)frame.PixelWidth * frame.PixelHeight > MaxPixels)
-            throw new ImageLimitException("PixelLimit");
+        using var stream = OpenImage(path);
+        var decoder = OpenDecoder(stream);
+        var frame = CheckedFrame(decoder);
         if ((long)frame.PixelWidth * frame.PixelHeight * 4 > byteLimit)
             throw new InvalidDataException("The image exceeds the prefetch memory budget.");
 
@@ -48,6 +42,71 @@ internal static partial class Photo
         result.Freeze();
         token.ThrowIfCancellationRequested();
         return (result, null);
+    }
+
+    internal static PhotoProperties ReadProperties(string path)
+    {
+        using var stream = new BufferedStream(OpenImage(path));
+        var frame = CheckedFrame(OpenDecoder(stream));
+        DateTime? taken = null;
+        try
+        {
+            if (frame.Metadata is BitmapMetadata metadata &&
+                DateTime.TryParse(metadata.DateTaken, CultureInfo.CurrentCulture, DateTimeStyles.AllowWhiteSpaces, out var date))
+                taken = date;
+        }
+        catch (Exception error) when (error is NotSupportedException or ArgumentException or COMException or FileFormatException)
+        {
+        }
+        bool quarterTurn = ReadOrientation(frame) is >= 5 and <= 8;
+        return new PhotoProperties(stream.Length, File.GetLastWriteTime(path), taken,
+            quarterTurn ? frame.PixelHeight : frame.PixelWidth, quarterTurn ? frame.PixelWidth : frame.PixelHeight,
+            quarterTurn ? frame.DpiY : frame.DpiX, quarterTurn ? frame.DpiX : frame.DpiY, frame.Format.BitsPerPixel);
+    }
+
+    internal static BitmapSource DecodeThumbnail(string path)
+    {
+        using var stream = OpenImage(path);
+        var frame = CheckedFrame(OpenDecoder(stream));
+        int orientation = ReadOrientation(frame);
+        bool limitWidth = frame.PixelWidth >= frame.PixelHeight;
+
+        using var pixels = OpenImage(path);
+        var thumbnail = new BitmapImage();
+        thumbnail.BeginInit();
+        thumbnail.StreamSource = pixels;
+        thumbnail.CacheOption = BitmapCacheOption.OnLoad;
+        thumbnail.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
+        if (limitWidth)
+            thumbnail.DecodePixelWidth = Math.Min(frame.PixelWidth, 128);
+        else
+            thumbnail.DecodePixelHeight = Math.Min(frame.PixelHeight, 128);
+        thumbnail.EndInit();
+
+        BitmapSource result = orientation == 1 ? thumbnail : new TransformedBitmap(thumbnail, OrientationTransform(orientation));
+        result.Freeze();
+        return result;
+    }
+
+    private static FileStream OpenImage(string path)
+    {
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        if (stream.Length <= 256L * 1024 * 1024)
+            return stream;
+        stream.Dispose();
+        throw new ImageLimitException("FileLimit");
+    }
+
+    private static BitmapDecoder OpenDecoder(Stream stream) => BitmapDecoder.Create(stream,
+        BitmapCreateOptions.DelayCreation | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
+
+    private static BitmapFrame CheckedFrame(BitmapDecoder decoder)
+    {
+        var frame = decoder.Frames[0];
+        if (frame.PixelWidth > MaxDimension || frame.PixelHeight > MaxDimension ||
+            (long)frame.PixelWidth * frame.PixelHeight > MaxPixels)
+            throw new ImageLimitException("PixelLimit");
+        return frame;
     }
 
     private static int ReadOrientation(BitmapFrame frame)
@@ -117,3 +176,6 @@ internal sealed class ImageLimitException(string resourceKey) : IOException
 {
     internal string ResourceKey { get; } = resourceKey;
 }
+
+internal sealed record PhotoProperties(long Bytes, DateTime Modified, DateTime? Taken, int Width, int Height,
+    double DpiX, double DpiY, int BitDepth);

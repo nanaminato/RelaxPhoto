@@ -231,6 +231,7 @@ internal static class Program
         FlushUi();
         Check(toolbar.IsVisible && footer.IsVisible && window.WindowState == WindowState.Normal,
             "Fullscreen restores custom chrome and previous window state");
+        TestViewerControls(window, folder, jpeg, picture);
         var hdr = Photo.DecodeViewerImage(hdrPath, default, long.MaxValue, null, true).Hdr!;
         bool outputIsHdr;
         using (var host = new HdrHost(hdr, requireHdr: false))
@@ -256,6 +257,63 @@ internal static class Program
         if (!outputIsHdr)
             Check(!hdrStatus.Text.Contains("·   HDR"), "SDR output uses the tone-mapped WPF fallback");
         hdrWindow.Close();
+    }
+
+    private static void TestViewerControls(MainWindow window, string folder, string jpeg, Image picture)
+    {
+        var neighbors = Path.Combine(folder, "viewer-controls");
+        Directory.CreateDirectory(neighbors);
+        var first = Path.Combine(neighbors, "photo2.jpg");
+        var second = Path.Combine(neighbors, "photo10.png");
+        File.Copy(jpeg, first);
+        var tiff = Path.Combine(folder, "capture-time.tiff");
+        Save(tiff, new TiffBitmapEncoder(), BitmapFrame.Create(MakeBitmap(5, 4)));
+        var tiffTime = new DateTime(2020, 1, 2, 3, 4, 5);
+        Check(Photo.UpdateCapturedTime(tiff, tiffTime).Taken == tiffTime, "TIFF capture time round-trips");
+        Save(second, new PngBitmapEncoder(), BitmapFrame.Create(MakeBitmap(12, 8)));
+        Check(Photo.UpdateCapturedTime(second, tiffTime).Taken == tiffTime, "PNG capture time round-trips");
+        Check(window.Icon is not null, "Window icon present");
+        window.OpenFile(first);
+        var next = (Button)window.FindName("NextButton");
+        WaitFor(() => picture.Source is not null && next.IsEnabled, "Adjacent image is available");
+        Click("NextButton");
+        WaitFor(() => (picture.Source as BitmapSource)?.PixelWidth == 12, "Right-side navigation");
+        Click("PreviousButton");
+        WaitFor(() => (picture.Source as BitmapSource)?.PixelWidth == 2, "Left-side navigation");
+
+        var slider = (Slider)window.FindName("ZoomSlider");
+        slider.ApplyTemplate();
+        slider.Value = 1;
+        Check(((TextBlock)window.FindName("ZoomLabel")).Text.Contains("200"), "Zoom slider drives the photo");
+        Click("ActualButton");
+        Check(slider.Value == 0, "Physical 1:1 updates the slider");
+        Click("RotateButton");
+        Check(((TextBlock)window.FindName("Status")).Text.Contains("3 × 2"), "Rotation updates view dimensions");
+
+        Click("StripButton");
+        var thumbnails = (Panel)window.FindName("Thumbnails");
+        WaitFor(() => thumbnails.Children.Count == 2 &&
+            thumbnails.Children.OfType<Button>().All(button => ((Image)((Border)button.Content).Child).Source is not null),
+            "Filmstrip loads neighboring thumbnails");
+        Click("DetailsButton");
+        var detailSize = (TextBlock)window.FindName("DetailsSize");
+        WaitFor(() => detailSize.Text.Contains("dpi"), "Photo details read metadata");
+        var modifiedBefore = File.GetLastWriteTimeUtc(first);
+        Click("EditDateButton");
+        ((TextBox)window.FindName("TakenInput")).Text = "2024-05-02 12:34:56";
+        Click("SaveDateButton");
+        var feedback = (TextBlock)window.FindName("DetailsFeedback");
+        WaitFor(() => feedback.Text.Length > 0, "Capture time write completed");
+        Check(feedback.Text == "Capture time updated.", $"Capture time write result: {feedback.Text}");
+        Check(File.GetLastWriteTimeUtc(first) == modifiedBefore &&
+            Photo.ReadProperties(first).Taken == new DateTime(2024, 5, 2, 12, 34, 56),
+            "Capture time changes while filesystem modification time is retained");
+        Check(Directory.GetFiles(neighbors).Length == 2, "Capture time edit leaves no extra files");
+        Click("DetailsButton");
+        Click("StripButton");
+
+        void Click(string name) =>
+            ((Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
     private static void WaitFor(Func<bool> predicate, string name)

@@ -1,6 +1,6 @@
 # Tests / benchmark protocol
 
-The GitHub-hosted Windows Server 2022 and 2025 matrix runs the Release build, noninteractive tests and both win-x64 publishes. Interactive Desktop Experience and HDR monitor tests require a separate desktop session.
+The GitHub-hosted Windows Server 2022 and 2025 matrix runs the Release build and noninteractive tests. The Windows Server 2025 job publishes one framework-dependent win-x64 artifact. Interactive Desktop Experience and HDR monitor tests require a separate desktop session.
 
 | Test | Cases |
 | --- | --- |
@@ -26,7 +26,7 @@ Run `dotnet run --project tests/RelaxPhoto.Tests -c Release --no-build -- --ui` 
 | 3840 × 2160 PNG | 61,818 | 13.6 ms | 50.6 ms |
 | 7680 × 4320 PNG | 227,303 | 46.8 ms | 68.3 ms |
 
-Run `./scripts/benchmark-startup.ps1` after both publishes. Startup runs from process launch to discovery of a visible window handle. The first launch and three repeat launches are shown separately. OS file cache state is uncontrolled.
+Startup runs from process launch to discovery of a visible window handle. The historical measurements below covered both package types. The current `./scripts/benchmark-startup.ps1` measures the framework-dependent package. The first launch and three repeat launches are shown separately. OS file cache state is uncontrolled.
 
 | win-x64 distribution | Uncompressed bytes | First launch | Repeat launches | Idle working set on repeat launches |
 | --- | ---: | ---: | ---: | ---: |
@@ -61,3 +61,7 @@ The V1.1 framework-dependent and self-contained publishes measured 249,349 and 1
 ## Custom UI and language files
 
 The Windows 11 desktop smoke test covers English and Simplified Chinese, light and dark themes, error recovery, fullscreen chrome restoration and the existing 4K/8K 1:1 checks. The two external JSON files total 1,999 bytes in each release. The win-x64 publishes measured 260,988 bytes framework-dependent and 146,069,691 bytes self-contained before compression. The 145,808,703-byte difference is the bundled .NET and Windows Desktop runtime. For example, System.Private.CoreLib.dll is 16.0 MB, PresentationFramework.dll is 15.8 MB, and PresentationCore.dll is 8.3 MB.
+
+## Viewer controls and capture time
+
+The desktop smoke test also checks side navigation, zoom slider synchronization, temporary rotation, neighboring thumbnails, metadata display, and capture-time updates for JPEG, TIFF, and PNG fixtures. The JPEG test also checks that the file modification time is retained and no extra file remains after saving.

@@ -15,7 +15,7 @@ Launch on Windows 10/11 or Windows Server 2022/2025 with Desktop Experience; vie
 7. Decode off UI thread where feasible, freeze WPF frames for UI transfer, cancellation prevents old image replacing newer image, bounded cache/prefetch by number and decoded memory; untrusted images cannot trigger uncontrolled allocations.
 8. Show file name, index, dimensions and zoom. Provide dark and light appearances, English and Simplified Chinese language files and DPI-change handling.
 9. Entire V1 runs offline and without Microsoft Store or administrator privilege. Do not forcibly set default photo application.
-10. Keep release package minimal and provide explicit framework-dependent and self-contained variants.
+10. Publish one framework-dependent win-x64 package that requires the x64 .NET Desktop Runtime.
 
 ## Test checklist
 

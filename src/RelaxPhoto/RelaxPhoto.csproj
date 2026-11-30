@@ -5,6 +5,7 @@
     <UseWPF>true</UseWPF>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/RelaxPhoto.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>RelaxPhoto</AssemblyName>
@@ -13,5 +14,6 @@
   <ItemGroup>
     <InternalsVisibleTo Include="RelaxPhoto.Tests"/>
     <None Update="Languages/*.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest"/>
+    <Resource Include="Assets/RelaxPhoto.ico"/>
   </ItemGroup>
 </Project>
