@@ -30,6 +30,14 @@ HDR involves **source encoding + high precision processing + actual HDR presenta
 - On SDR monitors / unavailable HDR path, tone map safely with a reference pattern; test multi-monitor transitions and HDR state toggling.
 - Hardware HDR output must be actually tested and documented; do not claim it based on screenshots.
 
+### Implemented experimental HDR path
+
+WIC JPEG XR is the first HDR input, restricted to floating-point scRGB frames. Integer JPEG XR uses the ordinary WIC path. No HEIF, AVIF or JPEG XL HDR support is claimed. The viewer preserves extended-range linear values in premultiplied FP16. Explicit `--hdr` enables a native child surface in the WPF viewport, an R16G16B16A16_FLOAT flip-model swap chain tagged RGB_FULL_G10_NONE_P709 (scRGB), and a Direct2D device context for scaling and placement. The [Windows Advanced Color presentation guide](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/high-dynamic-range) defines scRGB reference white as 80 nits. The viewer checks the swap chain's containing output and requires DXGI to report an active HDR10 output before displaying a photo through this surface.
+
+When HDR is disabled or the native surface or device fails, the WPF preview stays available. Its channel-preserving shoulder compresses highlights into SDR, with the existing monitor ICC output conversion. Copy uses the SDR preview. Monitor and display changes rebind the native path. HDR surfaces are loaded on demand rather than prefetched and carry an extra 8 bytes per source pixel before upload. The regular 40 MP input cap still applies.
+
+The automated test writes and reopens a floating-point JPEG XR ramp and checks that values near 2 and 8 survive FP16 conversion and remain distinct after SDR mapping. The local Windows 11 desktop smoke test submitted a frame to the actual FP16 swap chain and checked automatic SDR fallback. DXGI reported HDR disabled on that output. Physical HDR scanout, mixed HDR/SDR monitor moves, device loss and RDP remain unverified.
+
 ## 3 — Direct2D rendering acceleration
 
 Direct2D is **optional based on measurement**, but investigation/implementation is part of immediate V1.1 effort.
