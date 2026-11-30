@@ -12,7 +12,7 @@
 - [x] Open local files by command-line, Open dialog, drag/drop
 - [x] JPEG, PNG, BMP, GIF, TIFF via WIC; detect WebP codec instead of assuming
 - [x] First-image display, EXIF orientation, invalid/corrupt/large-file handling
-- [x] Fit-window, true physical 1:1, cursor-anchored wheel zoom, drag pan, rotate and fullscreen
+- [x] Fit-window, true physical 1:1, cursor-anchored wheel zoom, drag pan and fullscreen
 - [x] Keyboard commands, same-directory next/previous images, predictable ordering
 - [x] Asynchronous loading, cancellation and stale-result prevention; bounded neighbor cache
 - [x] Display basic filename, dimensions, zoom, and dark/light theme

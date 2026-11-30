@@ -166,6 +166,7 @@ internal static class Program
 
     private static void TestWindow(string folder, string jpeg, string corrupt, string hdrPath)
     {
+        System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var start = Stopwatch.StartNew();
         var window = new MainWindow();
@@ -175,6 +176,11 @@ internal static class Program
         var picture = (Image)window.FindName("Picture");
         var viewport = (FrameworkElement)window.FindName("Viewport");
         var message = (TextBlock)window.FindName("Message");
+        var language = (Button)window.FindName("LanguageButton");
+        Check(message.Text == "Drop a photo here", "English empty state");
+        language.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(message.Text == "将图片拖到这里" && Equals(language.Content, "中"), "Chinese language switch");
+        language.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         window.OpenFile(corrupt);
         WaitFor(() => message.Text.Contains("could not be opened"), "Error state");
         foreach (var width in new[] { 3840, 7680 })
@@ -186,8 +192,7 @@ internal static class Program
             double displayedMs = start.Elapsed.TotalMilliseconds;
             var fitScale = picture.RenderTransform.Value;
             Check(fitScale.M11 * width <= viewport.ActualWidth + 0.01, "Fit horizontal bounds");
-            var toolbar = (Panel)window.FindName("Toolbar");
-            var actual = toolbar.Children.OfType<Button>().Single(button => Equals(button.Content, "1:1"));
+            var actual = (Button)window.FindName("ActualButton");
             actual.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             FlushUi();
             var dpi = VisualTreeHelper.GetDpi(viewport);
@@ -199,6 +204,17 @@ internal static class Program
             Console.WriteLine($"WPF {width}: selection to UI {displayedMs:F1} ms, process working set {viewer.WorkingSet64} bytes, DPI {dpi.PixelsPerInchX}, WPF tier {RenderCapability.Tier >> 16}");
         }
         Console.WriteLine($"In-process WPF window show and dispatcher flush: {startMs:F1} ms");
+        var fullScreen = (Button)window.FindName("FullscreenButton");
+        var toolbar = (FrameworkElement)window.FindName("Toolbar");
+        var footer = (FrameworkElement)window.FindName("Footer");
+        fullScreen.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        FlushUi();
+        Check(toolbar.Visibility == Visibility.Collapsed && footer.Visibility == Visibility.Collapsed,
+            "Fullscreen hides custom chrome");
+        fullScreen.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        FlushUi();
+        Check(toolbar.IsVisible && footer.IsVisible && window.WindowState == WindowState.Normal,
+            "Fullscreen restores custom chrome and previous window state");
         var hdr = Photo.DecodeViewerImage(hdrPath, default, long.MaxValue, null, true).Hdr!;
         bool outputIsHdr;
         using (var host = new HdrHost(hdr, requireHdr: false))

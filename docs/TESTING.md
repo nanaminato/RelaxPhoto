@@ -8,7 +8,7 @@ The GitHub-hosted Windows Server 2022 and 2025 matrix runs the Release build, no
 | Displays | 1080p and 4K at 100/150/200% DPI, multi-monitor |
 | Files | JPEG, PNG, BMP, GIF, TIFF; EXIF, alpha, corrupt, Unicode, unsupported |
 | Workloads | 3840x2160 and 7680x4320; rapid switching, heavy folders |
-| UX | Ctrl+O, Ctrl+C, Ctrl+0/1, zoom at pointer, pan, arrows, F11, drag/drop |
+| UX | Ctrl+O, Ctrl+0/1, zoom at pointer, pan, arrows, F11, drag/drop |
 | Correctness | physical 1:1 mapping, memory bounded, no persistent file locks |
 | Metrics | cold/warm start, load latency, peak/idle RAM, decoded cache use, package size |
 | Advanced | ICC references, HDR hardware, SDR tone mapping, device loss, RDP |
@@ -33,7 +33,7 @@ Run `./scripts/benchmark-startup.ps1` after both publishes. Startup runs from pr
 | Framework-dependent | 217,577 | 731 ms | 286–302 ms | 137.09–137.38 MB |
 | Self-contained | 146,026,280 | 3,608 ms | 302–330 ms | 137.01–137.15 MB |
 
-Unverified on this host: Windows 10, Windows Server 2022/2025 Desktop Experience, RDP, multi-monitor and 150/200% DPI, optional WebP codec, manual clipboard and fullscreen flows, and HDR hardware.
+Unverified on this host: Windows 10, Windows Server 2022/2025 Desktop Experience, RDP, multi-monitor and 150/200% DPI, optional WebP codec, HDR hardware.
 
 ## Direct2D render replay
 
@@ -57,3 +57,7 @@ Each run uses a fresh process, a 1084 × 681 physical pixel viewport and the sam
 | Direct2D 8K | 193.0 ms | 30.56 / 45.03 ms | 0.444 ms | 188 ms | 832.7 MB |
 
 The V1.1 framework-dependent and self-contained publishes measured 249,349 and 146,058,052 bytes. Each grew by 31,756 bytes compared with the locally republished V1 commit (217,593 and 146,026,296 bytes). The native path uses Windows system DLLs. The resize smoke test covers swap-chain buffer recreation. GPU device loss and RDP performance require a separate desktop test environment.
+
+## Custom UI and language files
+
+The Windows 11 desktop smoke test covers switching English to Simplified Chinese and back, localized error recovery, fullscreen chrome restoration and the existing 4K/8K 1:1 checks. The two external JSON files total 1,883 bytes in each release. The win-x64 publishes measured 259,672 bytes framework-dependent and 146,068,375 bytes self-contained before compression. The 145,808,703-byte difference is the bundled .NET and Windows Desktop runtime. For example, System.Private.CoreLib.dll is 16.0 MB, PresentationFramework.dll is 15.8 MB, and PresentationCore.dll is 8.3 MB.
