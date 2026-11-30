@@ -1,20 +1,41 @@
 # RelaxPhoto
 
-Lightweight, Windows-only photo viewer built with C# / .NET 10 / WPF.
+轻量的 Windows 图片查看器，使用 C#、.NET 10 和原生 WPF。支持离线看图、4K/8K 图片、物理像素 1:1 缩放和多种 Windows 图像格式。
 
-Open an image from Explorer, drop it on the window, or run `RelaxPhoto.exe "C:\Photos\image.png"`. Browse neighboring images with the arrow keys. Use Ctrl+0 to fit, Ctrl+1 for physical 1:1, the wheel to zoom, and drag to pan. See [testing and platform verification](docs/TESTING.md) for measured results.
+![RelaxPhoto 中文界面，打开了缩略图条和图片属性面板](docs/images/relaxphoto-preview.png)
 
-Use the side arrows or the bottom-left filmstrip to browse the current folder, and drag the zoom slider for finer control. R rotates the view. The details panel includes file and photo metadata, copy path, and Explorer location. For JPEG, TIFF, and PNG, capture time edits use the Windows metadata handler and verify the decoded pixels and updated date before replacing the original file in place. The filesystem modification time is retained.
+## 下载与运行
 
-The toolbar trash icon or Delete key asks for confirmation before sending the current photo to the Windows Recycle Bin.
+1. 从 [GitHub Releases](https://github.com/nanaminato/RelaxPhoto/releases/latest) 下载 win-x64 ZIP。
+2. 确认电脑已安装 **x64 .NET 10 Desktop Runtime**。
+3. 完整解压 ZIP，然后运行 `RelaxPhoto.exe`。
 
-RelaxPhoto follows the Windows display language and default app color mode. It starts in Simplified Chinese for Chinese display languages and in English for other languages. It uses the light theme if Windows has no app color preference. The title-bar language and sun or moon buttons override the defaults for the current session. Both translations are stored as JSON in the distribution's `Languages` directory.
+支持 Windows 10、Windows 11，以及启用了 Desktop Experience 的 Windows Server 2022/2025。程序可离线使用，无需 Microsoft Store 或管理员权限。可在资源管理器的「打开方式」中选择 RelaxPhoto。
 
-JPEG, PNG, BMP, GIF and TIFF use Windows WIC. GIF and TIFF display their first frame or page. WebP requires an installed WIC decoder. To associate a format, use Explorer's **Open with** or Windows **Default apps** and select the executable.
+## 看图操作
 
-Floating-point JPEG XR uses an SDR tone-mapped preview by default. Run `RelaxPhoto.exe --hdr "C:\Photos\image.jxr"` to opt into the experimental scRGB output on a compatible monitor with HDR enabled.
+| 操作 | 用法 |
+| --- | --- |
+| 打开图片 | 拖放、`Ctrl+O`，或运行 `RelaxPhoto.exe "C:\Photos\image.png"` |
+| 切换图片 | 方向键、窗口两侧箭头，或左下角的缩略图条 |
+| 缩放和平移 | 滚轮、底部缩放滑块或 `+` / `-`；拖动图片可平移 |
+| 适应窗口与原始大小 | `Ctrl+0` 适应窗口，`Ctrl+1` 切换到物理像素 1:1 |
+| 旋转与全屏 | `R` 顺时针旋转当前显示，`F11` 切换全屏 |
+| 删除图片 | 点垃圾桶图标或按 `Delete`，确认后移入回收站 |
 
-The portable win-x64 build requires the x64 .NET 10 Desktop Runtime. Unzip the entire distribution before running. The app works offline without a Store installation. Windows Server 2022/2025 targets require Desktop Experience.
+属性面板显示图片尺寸、拍摄时间和文件位置，并支持复制路径、在资源管理器中定位。JPEG、TIFF 和 PNG 的拍摄时间可以编辑，保存前会验证新时间和解码后的像素。
+
+默认跟随 Windows 显示语言与应用色彩模式。标题栏可临时切换简体中文／English 和深色／浅色。
+
+## 格式与色彩
+
+- 通过 Windows WIC 打开 JPEG、PNG、BMP、GIF 和 TIFF。GIF 和 TIFF 显示第一帧或第一页。WebP 需要系统安装相应的 WIC 解码器。
+- 支持 SDR ICC 色彩管理。浮点 JPEG XR 默认显示为 SDR 预览。若显卡和显示器支持且 Windows 已开启 HDR，可用 `RelaxPhoto.exe --hdr "C:\Photos\image.jxr"` 试用实验性 scRGB 输出。
+- 测试范围、基准和设备验证状态见 [测试文档](docs/TESTING.md)。
+
+## 构建
+
+在 Windows 上使用 .NET 10 SDK：
 
 ```powershell
 dotnet build -c Release
