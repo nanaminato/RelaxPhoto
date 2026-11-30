@@ -2,6 +2,15 @@
 
 Lightweight, Windows-only photo viewer built with C# / .NET 10 / WPF.
 
-**Status:** Repository bootstrap. See `AGENTS.md` and `docs/ROADMAP.md` for Codex tasks.
+Open an image from Explorer, drop it on the window, or run `RelaxPhoto.exe "C:\Photos\image.png"`. Browse neighboring images with the arrow keys. Use Ctrl+0 to fit, Ctrl+1 for physical 1:1, the wheel to zoom, and drag to pan. See [testing and platform verification](docs/TESTING.md) for measured results.
 
-Priorities: Windows Server Desktop Experience, minimal dependencies, Photos-like single-image UX, 4K/8K support. After V1, immediately implement ICC color management, HDR, and measured Direct2D optimization as separate PRs.
+JPEG, PNG, BMP, GIF and TIFF use Windows WIC. GIF and TIFF display their first frame or page. WebP requires an installed WIC decoder. To associate a format, use Explorer's **Open with** or Windows **Default apps** and select the executable.
+
+The portable win-x64 framework-dependent build requires the x64 .NET 10 Desktop Runtime. The self-contained build includes that runtime. Unzip the entire distribution before running. The app works offline without a Store installation. Windows Server 2022/2025 targets require Desktop Experience.
+
+```powershell
+dotnet build -c Release
+dotnet run --project tests/RelaxPhoto.Tests -c Release --no-build
+./scripts/publish-win-x64.ps1 -Mode framework-dependent
+./scripts/publish-win-x64.ps1 -Mode self-contained
+```
