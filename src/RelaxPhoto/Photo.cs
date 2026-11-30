@@ -12,7 +12,10 @@ internal static partial class Photo
     private const int MaxDimension = 16_384;
 
     internal static BitmapSource Decode(string path, CancellationToken token, long byteLimit = long.MaxValue,
-        string? displayProfile = null)
+        string? displayProfile = null) => DecodeViewerImage(path, token, byteLimit, displayProfile, false).Sdr;
+
+    internal static (BitmapSource Sdr, HdrImage? Hdr) DecodeViewerImage(string path,
+        CancellationToken token, long byteLimit, string? displayProfile, bool retainHdr)
     {
         token.ThrowIfCancellationRequested();
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
@@ -30,6 +33,11 @@ internal static partial class Photo
 
         token.ThrowIfCancellationRequested();
         var transform = OrientationTransform(ReadOrientation(frame));
+        // WIC JPEG XR with floating-point channels uses linear scRGB. Integer input
+        // stays on the SDR/ICC path even if the file uses a JPEG XR extension.
+        if (decoder is WmpBitmapDecoder && HdrImage.Decode(frame, transform, retainHdr, token) is { } hdr)
+            return (DisplayColor.ConvertSrgb(hdr.Sdr, displayProfile), hdr.Hdr);
+
         BitmapSource pixels = new FormatConvertedBitmap(DisplayColor.Convert(frame, displayProfile),
             PixelFormats.Pbgra32, null, 0);
         if (!transform.Value.IsIdentity)
@@ -39,7 +47,7 @@ internal static partial class Photo
         var result = new CachedBitmap(pixels, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         result.Freeze();
         token.ThrowIfCancellationRequested();
-        return result;
+        return (result, null);
     }
 
     private static int ReadOrientation(BitmapFrame frame)
@@ -83,7 +91,8 @@ internal static partial class Photo
         {
             token.ThrowIfCancellationRequested();
             if (Path.GetExtension(candidate).ToLowerInvariant() is
-                ".jpg" or ".jpeg" or ".jfif" or ".png" or ".bmp" or ".gif" or ".tif" or ".tiff" or ".webp")
+                ".jpg" or ".jpeg" or ".jfif" or ".png" or ".bmp" or ".gif" or ".tif" or ".tiff" or ".webp"
+                or ".jxr" or ".wdp" or ".hdp")
                 paths.Add(candidate);
         }
 

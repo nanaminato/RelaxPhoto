@@ -60,6 +60,7 @@ internal static class Program
             Photo.Decode(alphaPath, default).CopyPixels(alpha, 4, 0);
             Check(alpha.SequenceEqual(new byte[] { 128, 0, 0, 128 }), "PNG premultiplied alpha");
             TestColorProfiles();
+            var hdrPath = TestHdrDecode(folder);
 
             var paths = Photo.Browse(jpeg, default);
             Check(Array.IndexOf(paths, jpeg) < Array.FindIndex(paths, path => path.EndsWith("10.png")), "Natural order");
@@ -103,7 +104,7 @@ internal static class Program
             }
 
             if (args.Contains("--ui"))
-                TestWindow(folder, jpeg, corrupt);
+                TestWindow(folder, jpeg, corrupt, hdrPath);
             Console.WriteLine("All RelaxPhoto checks passed.");
             return 0;
         }
@@ -142,7 +143,25 @@ internal static class Program
         }
     }
 
-    private static void TestWindow(string folder, string jpeg, string corrupt)
+    private static string TestHdrDecode(string folder)
+    {
+        var pixels = new float[] { 0.18f, 0.18f, 0.18f, 1, 2, 2, 2, 1, 8, 8, 8, 1 };
+        var source = BitmapSource.Create(3, 1, 96, 96, PixelFormats.Rgba128Float, null, pixels, 48);
+        var path = Path.Combine(folder, "linear-scRGB.jxr");
+        Save(path, new WmpBitmapEncoder { Lossless = true }, BitmapFrame.Create(source));
+        var (preview, hdr) = Photo.DecodeViewerImage(path, default, long.MaxValue, null, true);
+        Check(hdr is not null, "WIC JPEG XR float path");
+        var range = hdr!.Pixels;
+        Check((float)range[4] > 1.9f && (float)range[8] > 7.9f, "FP16 retained extended highlights");
+        var sdr = new byte[12];
+        preview.CopyPixels(sdr, 12, 0);
+        Check(sdr[0] < sdr[4] && sdr[4] < sdr[8] && sdr[8] < 255, "SDR highlight separation");
+        var rotated = HdrImage.Decode(BitmapFrame.Create(source), new RotateTransform(90), true, default);
+        Check(rotated?.Hdr is { Width: 1, Height: 3 }, "Float path applies orientation before presentation");
+        return path;
+    }
+
+    private static void TestWindow(string folder, string jpeg, string corrupt, string hdrPath)
     {
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var start = Stopwatch.StartNew();
@@ -177,7 +196,28 @@ internal static class Program
             Console.WriteLine($"WPF {width}: selection to UI {displayedMs:F1} ms, process working set {viewer.WorkingSet64} bytes, DPI {dpi.PixelsPerInchX}, WPF tier {RenderCapability.Tier >> 16}");
         }
         Console.WriteLine($"In-process WPF window show and dispatcher flush: {startMs:F1} ms");
+        var hdr = Photo.DecodeViewerImage(hdrPath, default, long.MaxValue, null, true).Hdr!;
+        bool outputIsHdr;
+        using (var host = new HdrHost(hdr, requireHdr: false))
+        {
+            ((Panel)viewport).Children.Add(host);
+            FlushUi();
+            Check(host.Handle != 0, "DXGI child window");
+            Check(host.Draw(new Matrix(64, 0, 0, 64, 0, 0), 3, 1, 0), "FP16 scRGB DXGI frame submission");
+            outputIsHdr = host.IsHdrOutput;
+            ((Panel)viewport).Children.Remove(host);
+        }
+        Console.WriteLine($"FP16 scRGB swap-chain frame submitted. DXGI reports HDR output enabled: {outputIsHdr}.");
         window.Close();
+        var hdrWindow = new MainWindow(hdrEnabled: true);
+        hdrWindow.Show();
+        hdrWindow.OpenFile(hdrPath);
+        var hdrStatus = (TextBlock)hdrWindow.FindName("Status");
+        WaitFor(() => hdrStatus.Text.Contains("3 × 1"), "HDR source opened through main viewer");
+        FlushUi();
+        if (!outputIsHdr)
+            Check(!hdrStatus.Text.Contains("·   HDR"), "SDR output uses the tone-mapped WPF fallback");
+        hdrWindow.Close();
     }
 
     private static void WaitFor(Func<bool> predicate, string name)

@@ -41,6 +41,28 @@ internal static partial class DisplayColor
         return TryTransform(frame, embedded, srgb) ?? frame;
     }
 
+    internal static BitmapSource ConvertSrgb(BitmapSource source, string? displayProfile)
+    {
+        if (displayProfile is null)
+            return source;
+
+        try
+        {
+            var straight = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+            var destination = new ColorContext(new Uri(displayProfile));
+            var converted = new ColorConvertedBitmap(straight, new ColorContext(PixelFormats.Bgra32),
+                destination, PixelFormats.Bgra32);
+            var premultiplied = new FormatConvertedBitmap(converted, PixelFormats.Pbgra32, null, 0);
+            var cached = new CachedBitmap(premultiplied, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+            cached.Freeze();
+            return cached;
+        }
+        catch (Exception error) when (IsProfileError(error))
+        {
+            return source;
+        }
+    }
+
     private static BitmapSource? TryTransform(BitmapFrame frame, ColorContext? source, ColorContext destination)
     {
         if (source is null)
@@ -63,9 +85,10 @@ internal static partial class DisplayColor
         error is IOException or ArgumentException or InvalidOperationException or NotSupportedException
             or COMException or UnauthorizedAccessException or FileFormatException;
 
-    internal static unsafe string? GetProfile(nint window)
+    internal static nint GetMonitor(nint window) => MonitorFromWindow(window, 2); // MONITOR_DEFAULTTONEAREST
+
+    internal static unsafe string? GetProfile(nint monitor)
     {
-        var monitor = MonitorFromWindow(window, 2); // MONITOR_DEFAULTTONEAREST
         var info = new MonitorInfo { Size = (uint)sizeof(MonitorInfo) };
         if (monitor == 0 || GetMonitorInfo(monitor, &info) == 0)
             return null;

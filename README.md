@@ -6,6 +6,8 @@ Open an image from Explorer, drop it on the window, or run `RelaxPhoto.exe "C:\P
 
 JPEG, PNG, BMP, GIF and TIFF use Windows WIC. GIF and TIFF display their first frame or page. WebP requires an installed WIC decoder. To associate a format, use Explorer's **Open with** or Windows **Default apps** and select the executable.
 
+Floating-point JPEG XR uses an SDR tone-mapped preview by default. Run `RelaxPhoto.exe --hdr "C:\Photos\image.jxr"` to opt into the experimental scRGB output on a compatible monitor with HDR enabled.
+
 The portable win-x64 framework-dependent build requires the x64 .NET 10 Desktop Runtime. The self-contained build includes that runtime. Unzip the entire distribution before running. The app works offline without a Store installation. Windows Server 2022/2025 targets require Desktop Experience.
 
 ```powershell
