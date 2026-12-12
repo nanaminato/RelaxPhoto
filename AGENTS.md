@@ -25,3 +25,7 @@ Goal: build a lightweight Windows-only image viewer similar in *experience* to M
 5. When on a non-Windows host, don't claim WPF build or UI success; use Windows GitHub Actions and label hardware testing unverified.
 
 Acceptance criteria and technical pitfalls are defined in docs/TESTING.md and docs/ADVANCED-IMAGING.md.
+
+## 发布规则
+
+除非用户明确要求自包含版本，本地、CI、正式发布均只打包依赖系统 x64 .NET 10 Desktop Runtime 的 win-x64 版本。使用 scripts/package-win-x64.ps1 生成 RelaxPack 安装包和便携 ZIP，详见 docs/PACKAGING.md。

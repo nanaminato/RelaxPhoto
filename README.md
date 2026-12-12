@@ -42,3 +42,9 @@ dotnet build -c Release
 dotnet run --project tests/RelaxPhoto.Tests -c Release --no-build
 ./scripts/publish-win-x64.ps1
 ```
+
+默认只发布**依赖系统 x64 .NET 10 Desktop Runtime** 的版本。仅在明确要求自包含时才另行打包。上面的发布脚本生成用于测试的目录。生成当前用户安装包、便携 ZIP 和 SHA256SUMS.txt 时，使用 PowerShell 7 和 [RelaxPack 工具包](docs/PACKAGING.md)：
+
+```powershell
+./scripts/package-win-x64.ps1 -Cli C:\Tools\RelaxPack\cli\RelaxPack.Cli.exe
+```
