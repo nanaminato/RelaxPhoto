@@ -76,6 +76,7 @@ public partial class MainWindow : Window
         Activated += (_, _) => ScheduleProfileCheck();
         ApplyTheme();
         RenderOptions.SetBitmapScalingMode(Picture, BitmapScalingMode.HighQuality);
+        SizeChanged += (_, _) => ZoomSlider.Visibility = ActualWidth < 680 ? Visibility.Collapsed : Visibility.Visible;
         DpiChanged += (_, _) => Refresh();
         Closed += (_, _) =>
         {
@@ -327,9 +328,15 @@ public partial class MainWindow : Window
     private void Refresh()
     {
         bool hasPath = paths.Length > 0;
+        PhotoTitle.HorizontalAlignment = hasPath ? HorizontalAlignment.Center : HorizontalAlignment.Left;
+        Footer.Visibility = hasPath && !fullscreen ? Visibility.Visible : Visibility.Collapsed;
+        OpenButton.Visibility = RotateButton.Visibility = DeleteButton.Visibility =
+            hasPath ? Visibility.Visible : Visibility.Collapsed;
+        SetSelected(FitButton, bitmap is not null && fit);
+        SetSelected(ActualButton, bitmap is not null && !fit && zoom == 1);
         PreviousButton.IsEnabled = hasPath && index > 0;
         NextButton.IsEnabled = hasPath && index < paths.Length - 1;
-        var navigationVisibility = hasPath && !fullscreen ? Visibility.Visible : Visibility.Collapsed;
+        var navigationVisibility = paths.Length > 1 && !fullscreen ? Visibility.Visible : Visibility.Collapsed;
         PreviousButton.Visibility = NextButton.Visibility = navigationVisibility;
         StripButton.IsEnabled = DetailsButton.IsEnabled = hasPath;
         DeleteButton.IsEnabled = bitmap is not null && directoryScan is null && SaveDateButton.IsEnabled;
@@ -440,7 +447,15 @@ public partial class MainWindow : Window
 
     private void OnPanStart(object sender, MouseButtonEventArgs e)
     {
-        if (bitmap is null || !Viewport.CaptureMouse())
+        if (bitmap is null)
+            return;
+        if (e.ClickCount == 2)
+        {
+            ResetView(!fit && zoom == 1);
+            e.Handled = true;
+            return;
+        }
+        if (!Viewport.CaptureMouse())
             return;
         dragPoint = e.GetPosition(Viewport);
         Viewport.Cursor = Cursors.Hand;
@@ -581,14 +596,21 @@ public partial class MainWindow : Window
 
     private void ApplyTheme()
     {
-        Resources["Chrome"] = new SolidColorBrush(dark ? Color.FromRgb(31, 34, 40) : Color.FromRgb(250, 251, 251));
-        Resources["Surface"] = new SolidColorBrush(dark ? Color.FromRgb(17, 19, 23) : Color.FromRgb(232, 237, 239));
-        Resources["Ink"] = dark ? Brushes.WhiteSmoke : Brushes.Black;
-        Resources["Muted"] = new SolidColorBrush(dark ? Color.FromRgb(170, 181, 191) : Color.FromRgb(74, 89, 104));
-        Resources["Hover"] = new SolidColorBrush(dark ? Color.FromRgb(59, 68, 77) : Color.FromRgb(215, 227, 231));
-        Resources["Line"] = new SolidColorBrush(dark ? Color.FromRgb(52, 60, 68) : Color.FromRgb(208, 219, 222));
-        Resources["Accent"] = new SolidColorBrush(dark ? Color.FromRgb(120, 219, 199) : Color.FromRgb(0, 102, 79));
-        Resources["AccentPlate"] = new SolidColorBrush(dark ? Color.FromRgb(38, 65, 62) : Color.FromRgb(222, 244, 238));
+        SolidColorBrush Tone(uint light, uint night)
+        {
+            uint rgb = dark ? night : light;
+            return new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+        }
+
+        Resources["Chrome"] = Tone(0xF3F3F3, 0x202020);
+        Resources["Surface"] = Tone(0xFAFAFA, 0x161616);
+        Resources["Ink"] = Tone(0x1B1B1B, 0xFFFFFF);
+        Resources["Muted"] = Tone(0x5D5D5D, 0xC8C8C8);
+        Resources["Hover"] = Tone(0xE5E5E5, 0x383838);
+        Resources["Line"] = Tone(0xDEDEDE, 0x393939);
+        Resources["Accent"] = Tone(0x0067C0, 0x60CDFF);
+        Resources["OnAccent"] = dark ? Brushes.Black : Brushes.White;
+        Resources["AccentPlate"] = Tone(0xDCEEFF, 0x203E50);
         ThemeButton.SetResourceReference(ToolTipProperty, dark ? "UseLightTheme" : "UseDarkTheme");
         ThemeIcon.SetResourceReference(System.Windows.Shapes.Path.DataProperty, dark ? "SunIcon" : "MoonIcon");
         Refresh();
@@ -628,7 +650,7 @@ public partial class MainWindow : Window
             ResizeMode = ResizeMode.CanResize;
             WindowState = previousState;
         }
-        Toolbar.Visibility = Footer.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
+        Toolbar.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
         UpdatePanelVisibility();
         Refresh();
     }
@@ -645,9 +667,12 @@ public partial class MainWindow : Window
         {
             if (DateEditor.IsVisible) DateEditor.Visibility = Visibility.Collapsed;
             else if (fullscreen) ToggleFullscreen();
+            else if (detailsOpen) OnDetails(DetailsButton, e);
+            else if (filmstripOpen) OnFilmstrip(StripButton, e);
             else Close();
         }
         else if (TakenInput.IsKeyboardFocusWithin || ZoomSlider.IsKeyboardFocusWithin) return;
+        else if (control && key == Key.I && !fullscreen && DetailsButton.IsEnabled) OnDetails(DetailsButton, e);
         else if (key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None) DeleteCurrentPhoto();
         else if (key is Key.Left or Key.Up) Navigate(-1);
         else if (key is Key.Right or Key.Down) Navigate(1);

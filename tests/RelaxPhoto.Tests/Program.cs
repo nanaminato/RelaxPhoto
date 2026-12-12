@@ -187,8 +187,27 @@ internal static class Program
         var initialBackground = (SolidColorBrush)viewport.GetValue(Panel.BackgroundProperty);
         Check(Equals(theme.ToolTip, systemDark ? "Switch to light theme" : "Switch to dark theme"),
             "Initial theme follows Windows app mode");
+        Check(!window.Footer.IsVisible && !window.RotateButton.IsVisible && window.EmptyOpen.IsVisible,
+            "Empty window only offers relevant commands");
+        window.Width = 550;
+        FlushUi();
+        Check(window.ZoomSlider.Visibility == Visibility.Collapsed, "Compact zoom controls");
+        window.Width = 1100;
+        FlushUi();
+        Check(window.ZoomSlider.Visibility == Visibility.Visible, "Wide zoom controls");
         Check(message.Text == "Drop a photo here", "English empty state");
         language.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (Environment.GetEnvironmentVariable("RELAXPHOTO_CAPTURE_HOME") == "1")
+        {
+            FlushUi();
+            var snapshot = new RenderTargetBitmap((int)window.ActualWidth, (int)window.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            snapshot.Render((Visual)window.Content);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(snapshot));
+            Directory.CreateDirectory("artifacts");
+            using var output = File.Create("artifacts/new-empty.png");
+            encoder.Save(output);
+        }
         Check(message.Text == "将图片拖到这里" && Equals(language.Content, "中"), "Chinese language switch");
         theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(!Equals(initialBackground, viewport.GetValue(Panel.BackgroundProperty)) &&
@@ -296,6 +315,8 @@ internal static class Program
             thumbnails.Children.OfType<Button>().All(button => ((Image)((Border)button.Content).Child).Source is not null),
             "Filmstrip loads neighboring thumbnails");
         Click("DetailsButton");
+        Check(Equals(window.DetailsButton.Background, window.Resources["AccentPlate"]) &&
+            Equals(window.StripButton.Background, window.Resources["AccentPlate"]), "Active panel highlights");
         var detailSize = (TextBlock)window.FindName("DetailsSize");
         WaitFor(() => detailSize.Text.Contains("dpi"), "Photo details read metadata");
         var modifiedBefore = File.GetLastWriteTimeUtc(first);

@@ -90,8 +90,19 @@ public partial class MainWindow
             LoadProperties();
     }
 
+    private static void SetSelected(Button button, bool selected)
+    {
+        if (Equals(button.Tag, selected))
+            return;
+        button.Tag = selected;
+        button.SetResourceReference(BackgroundProperty, selected ? "AccentPlate" : "TransparentPlate");
+        button.SetResourceReference(ForegroundProperty, selected ? "Accent" : "Ink");
+    }
+
     private void UpdatePanelVisibility()
     {
+        SetSelected(StripButton, filmstripOpen);
+        SetSelected(DetailsButton, detailsOpen);
         Filmstrip.Visibility = filmstripOpen && !fullscreen ? Visibility.Visible : Visibility.Collapsed;
         DetailsPanel.Visibility = detailsOpen && !fullscreen ? Visibility.Visible : Visibility.Collapsed;
         StripButton.SetResourceReference(ToolTipProperty, filmstripOpen ? "HideFilmstrip" : "ShowFilmstrip");

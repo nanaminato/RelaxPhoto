@@ -65,3 +65,7 @@ The Windows 11 desktop smoke test covers English and Simplified Chinese, light a
 ## Viewer controls and capture time
 
 The desktop smoke test also checks side navigation, zoom slider synchronization, temporary rotation, neighboring thumbnails, metadata display, and capture-time updates for JPEG, TIFF, and PNG fixtures. The JPEG test also checks that the file modification time is retained and no extra file remains after saving.
+
+## Modern WPF shell
+
+Run the desktop harness with --ui. It checks that the empty window hides photo commands, the slider collapses at 550 DIPs and returns at 1100, and both panel buttons show the selected color. Set RELAXPHOTO_CAPTURE_HOME=1 for a Chinese home screenshot in artifacts/new-empty.png. Manually check double-click zoom, Ctrl+I, Esc dismissal order, and caption buttons at each target DPI.

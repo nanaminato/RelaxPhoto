@@ -5,14 +5,15 @@
         Title="RelaxPhoto" Icon="Assets/RelaxPhoto.ico" Height="720" Width="1100" MinWidth="520" MinHeight="360"
         WindowStyle="None" WindowStartupLocation="CenterScreen" AllowDrop="True"
         PreviewKeyDown="OnKeyDown" DragOver="OnDragOver" Drop="OnDrop"
-        FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True"
+        FontFamily="Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI" FontSize="13" UseLayoutRounding="True"
         Background="{DynamicResource Surface}" Foreground="{DynamicResource Ink}">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="0"/>
     </shell:WindowChrome.WindowChrome>
     <Window.Resources>
+        <SolidColorBrush x:Key="TransparentPlate" Color="Transparent"/>
         <Style x:Key="ZoomSliderStyle" TargetType="Slider">
-            <Setter Property="Width" Value="90"/>
+            <Setter Property="Width" Value="132"/>
             <Setter Property="Height" Value="30"/>
             <Setter Property="Focusable" Value="True"/>
             <Setter Property="Template">
@@ -62,7 +63,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Plate" CornerRadius="8" BorderThickness="1"
+                        <Border x:Name="Plate" CornerRadius="5" BorderThickness="1"
                                 BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}"
                                 Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
@@ -71,6 +72,14 @@
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Plate" Property="Background" Value="{DynamicResource Hover}"/>
                             </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="Tag" Value="Primary"/>
+                                    <Condition Property="IsMouseOver" Value="True"/>
+                                </MultiTrigger.Conditions>
+                                <Setter TargetName="Plate" Property="Background" Value="{DynamicResource Accent}"/>
+                                <Setter TargetName="Plate" Property="Opacity" Value="0.9"/>
+                            </MultiTrigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Plate" Property="Opacity" Value="0.65"/>
                             </Trigger>
@@ -104,15 +113,15 @@
         </Grid.RowDefinitions>
         <Border x:Name="Toolbar" Height="48" Background="{DynamicResource Chrome}"
                 BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
-            <Grid Margin="12,0,7,0">
+            <Grid Margin="14,0,0,0">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
-                    <Image Source="Assets/RelaxPhoto.ico" Width="24" Height="24" Margin="0,0,7,0" IsHitTestVisible="False"/>
-                    <Button Click="OnOpen" ToolTip="{DynamicResource Open}" Background="{DynamicResource AccentPlate}">
+                    <Image Source="Assets/RelaxPhoto.ico" Width="24" Height="24" Margin="0,0,5,0" IsHitTestVisible="False"/>
+                    <Button x:Name="OpenButton" Click="OnOpen" ToolTip="{DynamicResource Open}" Background="{DynamicResource AccentPlate}">
                         <Path Style="{StaticResource Icon}" Stroke="{DynamicResource Accent}" Data="M1 5 L1 3 6 3 8 5 15 5 15 12 1 12 Z M1 7 L15 7"/>
                     </Button>
                     <Button x:Name="RotateButton" Click="OnRotate" ToolTip="{DynamicResource Rotate}">
@@ -123,7 +132,7 @@
                     </Button>
                 </StackPanel>
                 <TextBlock Grid.Column="1" x:Name="PhotoTitle" Text="RelaxPhoto" FontWeight="SemiBold"
-                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0"
+                           HorizontalAlignment="Left" VerticalAlignment="Center" Margin="6,0,12,0"
                            TextTrimming="CharacterEllipsis"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" shell:WindowChrome.IsHitTestVisibleInChrome="True">
                     <Button x:Name="LanguageButton" Click="OnLanguage" Content="{DynamicResource LanguageLabel}" ToolTip="{DynamicResource Language}"/>
@@ -131,12 +140,35 @@
                         <Path x:Name="ThemeIcon" Style="{StaticResource Icon}"/>
                     </Button>
                     <Border Width="1" Height="18" Background="{DynamicResource Line}" Margin="5,0"/>
-                    <Button Click="OnMinimize" ToolTip="{DynamicResource Minimize}" Content="−"/>
-                    <Button Click="OnMaximize" ToolTip="{DynamicResource Maximize}">
-                        <Path Style="{StaticResource Icon}" Width="10" Height="10" Data="M2 2 L12 2 12 12 2 12 Z"/>
+                    <Button Width="46" Click="OnMinimize" ToolTip="{DynamicResource Minimize}" Content="−"/>
+                    <Button Width="46" Click="OnMaximize" ToolTip="{DynamicResource Maximize}">
+                        <Path Width="10" Height="10" Stroke="{DynamicResource Ink}" Stretch="Uniform">
+                            <Path.Style>
+                                <Style TargetType="Path">
+                                    <Setter Property="Data" Value="M0 0 H10 V10 H0 Z"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding WindowState, RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized">
+                                            <Setter Property="Data" Value="M0 2 H8 V10 H0 Z M2 2 V0 H10 V8 H8"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Path.Style>
+                        </Path>
                     </Button>
-                    <Button Click="OnClose" ToolTip="{DynamicResource Close}">
-                        <Path Style="{StaticResource Icon}" Width="10" Height="10" Data="M1 1 L9 9 M9 1 L1 9"/>
+                    <Button Width="46" Click="OnClose" ToolTip="{DynamicResource Close}">
+                        <Button.Resources><SolidColorBrush x:Key="Hover" Color="#C42B1C"/></Button.Resources>
+                        <Path Width="10" Height="10" Stretch="Uniform" Data="M0 0 L10 10 M10 0 L0 10">
+                            <Path.Style>
+                                <Style TargetType="Path">
+                                    <Setter Property="Stroke" Value="{DynamicResource Ink}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                            <Setter Property="Stroke" Value="White"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Path.Style>
+                        </Path>
                     </Button>
                 </StackPanel>
             </Grid>
@@ -167,17 +199,35 @@
                             <Image x:Name="Picture" Stretch="Fill" RenderTransformOrigin="0.5,0.5"/>
                         </Canvas>
                         <StackPanel x:Name="CenterState" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24">
-                            <Border x:Name="EmptyMark" Width="58" Height="58" Background="{DynamicResource Chrome}"
-                                    BorderThickness="1" BorderBrush="{DynamicResource Line}" CornerRadius="16" Margin="0,0,0,16">
-                                <Path Width="25" Height="25" Stretch="Uniform" Stroke="{DynamicResource Accent}"
-                                      StrokeThickness="1.6" Data="M1 1 L20 1 20 16 1 16 Z M1 14 L7 8 11 12 14 9 20 15 M14 5 L15 5"/>
-                            </Border>
+                            <Canvas x:Name="EmptyMark" Width="116" Height="90" Margin="0,0,0,16">
+                                <Rectangle Width="92" Height="66" Canvas.Left="5" Canvas.Top="10" RadiusX="9" RadiusY="9"
+                                           Fill="{DynamicResource AccentPlate}" Stroke="{DynamicResource Line}" RenderTransformOrigin=".5,.5">
+                                    <Rectangle.RenderTransform><RotateTransform Angle="-12"/></Rectangle.RenderTransform>
+                                </Rectangle>
+                                <Border Canvas.Left="18" Canvas.Top="17" Padding="5" CornerRadius="10"
+                                        Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="1">
+                                    <Canvas Width="84" Height="56">
+                                        <Rectangle Width="84" Height="56" RadiusX="5" RadiusY="5">
+                                            <Rectangle.Fill>
+                                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                    <GradientStop Color="#77BDFF" Offset="0"/>
+                                                    <GradientStop Color="#DAF5FF" Offset="1"/>
+                                                </LinearGradientBrush>
+                                            </Rectangle.Fill>
+                                        </Rectangle>
+                                        <Ellipse Canvas.Left="55" Canvas.Top="9" Width="13" Height="13" Fill="#FFF6CD"/>
+                                        <Path Fill="#2386D3" Data="M0 41 L25 17 Q28 14 31 17 L70 56 H5 Q0 56 0 51 Z"/>
+                                        <Path Fill="#0754A8" Data="M14 56 L58 29 Q62 26 66 29 L84 42 V51 Q84 56 79 56 Z"/>
+                                    </Canvas>
+                                </Border>
+                            </Canvas>
                             <TextBlock x:Name="Message" HorizontalAlignment="Center" FontSize="22" FontWeight="SemiBold"
                                        TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
                             <TextBlock x:Name="EmptyHint" Text="{DynamicResource Hint}" Foreground="{DynamicResource Muted}"
                                        HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,16"/>
                             <Button x:Name="EmptyOpen" Click="OnOpen" Content="{DynamicResource Open}"
-                                    ToolTip="{DynamicResource Open}" HorizontalAlignment="Center" Background="{DynamicResource Hover}" Padding="16,5"/>
+                                    ToolTip="{DynamicResource Open}" HorizontalAlignment="Center" Background="{DynamicResource Accent}" Foreground="{DynamicResource OnAccent}"
+                                    Height="36" Padding="24,5" FontWeight="SemiBold" Tag="Primary"/>
                         </StackPanel>
                     </Grid>
                 </Grid>
@@ -190,12 +240,12 @@
                     </StackPanel>
                 </Border>
             </Grid>
-            <Border x:Name="DetailsPanel" Grid.Column="1" Width="255" Visibility="Collapsed"
+            <Border x:Name="DetailsPanel" Grid.Column="1" Width="284" Visibility="Collapsed"
                     Background="{DynamicResource Chrome}" BorderBrush="{DynamicResource Line}" BorderThickness="1,0,0,0">
-                <DockPanel Margin="14,10">
+                <DockPanel Margin="18,14">
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <Button DockPanel.Dock="Right" Click="OnDetails" Content="×" ToolTip="{DynamicResource Close}"/>
-                        <TextBlock Text="{DynamicResource Details}" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold"/>
+                        <TextBlock Text="{DynamicResource Details}" VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold"/>
                     </DockPanel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                         <StackPanel>
@@ -228,11 +278,11 @@
                 </DockPanel>
             </Border>
         </Grid>
-        <Border x:Name="Footer" Grid.Row="2" Height="44" Background="{DynamicResource Chrome}"
+        <Border x:Name="Footer" Grid.Row="2" Height="50" Background="{DynamicResource Chrome}"
                 BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="11,0,8,0">
             <Grid>
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <DockPanel VerticalAlignment="Center">
                     <Button x:Name="StripButton" Click="OnFilmstrip" ToolTip="{DynamicResource ShowFilmstrip}">
                         <Path Style="{StaticResource Icon}" Data="M1 3 L15 3 15 12 1 12 Z M3 6 L5 6 M7 6 L9 6 M11 6 L13 6 M3 9 L5 9 M7 9 L9 9 M11 9 L13 9"/>
                     </Button>
@@ -240,20 +290,21 @@
                         <Path Style="{StaticResource Icon}" Data="M8 1 A7 7 0 1 0 8.01 1 Z M8 7 L8 12 M8 4 L8 4.2"/>
                     </Button>
                     <TextBlock x:Name="Status" VerticalAlignment="Center" Foreground="{DynamicResource Muted}"
-                               Margin="8,0,0,0" AutomationProperties.LiveSetting="Polite"/>
-                </StackPanel>
+                               Margin="8,0,6,0" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/>
+                </DockPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Background="{DynamicResource Chrome}">
                     <Button x:Name="FitButton" Click="OnFit" ToolTip="{DynamicResource Fit}">
                         <Path Style="{StaticResource Icon}" Data="M1 5 L1 1 5 1 M10 1 L14 1 14 5 M14 10 L14 14 10 14 M5 14 L1 14 1 10"/>
                     </Button>
                     <Button x:Name="ActualButton" Click="OnActual" Content="1:1" ToolTip="{DynamicResource Actual}"/>
+                    <Border Width="1" Height="18" Background="{DynamicResource Line}" Margin="7,0"/>
                     <Button x:Name="ZoomOutButton" Click="OnZoomOut" ToolTip="{DynamicResource ZoomOut}">
                         <Path Style="{StaticResource Icon}" Data="M6 1 A5 5 0 1 0 6.01 1 Z M10 10 L15 15 M3.5 6 L8.5 6"/>
                     </Button>
                     <Slider x:Name="ZoomSlider" Style="{StaticResource ZoomSliderStyle}" Minimum="-6" Maximum="4"
                             SmallChange="0.25" LargeChange="0.5" IsMoveToPointEnabled="True" ValueChanged="OnZoomSlider"
                             ToolTip="{DynamicResource ZoomSliderLabel}" AutomationProperties.Name="{DynamicResource ZoomSliderLabel}"/>
-                    <TextBlock x:Name="ZoomLabel" Width="49" TextAlignment="Center" VerticalAlignment="Center"
+                    <TextBlock x:Name="ZoomLabel" Width="58" TextAlignment="Center" VerticalAlignment="Center"
                                Foreground="{DynamicResource Accent}" FontWeight="SemiBold" Text="—"/>
                     <Button x:Name="ZoomInButton" Click="OnZoomIn" ToolTip="{DynamicResource ZoomIn}">
                         <Path Style="{StaticResource Icon}" Data="M6 1 A5 5 0 1 0 6.01 1 Z M10 10 L15 15 M3.5 6 L8.5 6 M6 3.5 L6 8.5"/>
