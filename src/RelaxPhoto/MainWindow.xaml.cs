@@ -49,7 +49,8 @@ public partial class MainWindow : Window
     private Point? dragPoint;
     private readonly WindowChrome chrome;
     private readonly ResourceDictionary translations = new();
-    private bool chinese;
+    private readonly string preferenceFile;
+    private string? preferredLanguage;
     private string? messageKey = "Empty";
     private CultureInfo displayCulture = CultureInfo.InvariantCulture;
 
@@ -57,13 +58,16 @@ public partial class MainWindow : Window
     {
     }
 
-    internal MainWindow(bool hdrEnabled)
+    internal MainWindow(bool hdrEnabled, string? preferencesDirectory = null)
     {
         this.hdrEnabled = hdrEnabled;
         InitializeComponent();
         chrome = WindowChrome.GetWindowChrome(this);
         Resources.MergedDictionaries.Add(translations);
-        ApplyLanguage(CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh");
+        Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri("/RelaxPhoto;component/Flyouts.xaml", UriKind.Relative) });
+        preferenceFile = Path.Combine(preferencesDirectory ?? Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RelaxPhoto"), "language.txt");
+        ApplyLanguage(ReadPreference());
         dark = SystemPrefersDarkTheme();
         profileTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
         profileTimer.Tick += (_, _) => UpdateDisplayProfile();
@@ -72,17 +76,40 @@ public partial class MainWindow : Window
             UpdateDisplayProfile();
             ((HwndSource)PresentationSource.FromVisual(this)).AddHook(DisplayMessage);
         };
-        LocationChanged += (_, _) => ScheduleProfileCheck();
+        LocationChanged += (_, _) => { ScheduleProfileCheck(); UpdateWorkArea(); };
+        SizeChanged += (_, _) => UpdateWorkArea();
         Activated += (_, _) => ScheduleProfileCheck();
         ApplyTheme();
         RenderOptions.SetBitmapScalingMode(Picture, BitmapScalingMode.HighQuality);
         SizeChanged += (_, _) => ZoomSlider.Visibility = ActualWidth < 680 ? Visibility.Collapsed : Visibility.Visible;
-        DpiChanged += (_, _) => Refresh();
+        PreviewMouseMove += (_, e) =>
+        {
+            if (fullscreen || WindowState == WindowState.Maximized) TrackFullscreenPointer(e.GetPosition(this));
+        };
+        MouseLeave += (_, _) =>
+        {
+            if (!IsMouseCaptureWithin) HideFullscreenControls(force: true);
+        };
+        Footer.LostMouseCapture += (_, _) =>
+        {
+            if (fullscreen && showFooter && !Footer.IsMouseOver) fullscreenTimer.Start();
+        };
+        fullscreenTimer.Tick += (_, _) => HideFullscreenControls();
+        Deactivated += (_, _) => HideFullscreenControls(force: true);
+        StateChanged += (_, _) => { HideFullscreenControls(force: true); UpdateWorkArea(); };
+        LeftCommands.SizeChanged += (_, _) => AlignTitle();
+        RightCommands.SizeChanged += (_, _) => AlignTitle();
+        slideTimer.Tick += (_, _) => AdvanceSlide();
+        zoomTimer.Tick += (_, _) => AnimateZoom();
+        DpiChanged += (_, _) => { UpdateWorkArea(); Refresh(); };
         Closed += (_, _) =>
         {
             directoryScan?.Cancel();
             stripRequest?.Cancel();
             profileTimer.Stop();
+            slideTimer.Stop();
+            zoomTimer.Stop();
+            fullscreenTimer.Stop();
             RemoveHdrHost();
             selection?.Cancel();
             selection?.Dispose();
@@ -95,6 +122,7 @@ public partial class MainWindow : Window
     {
         if (message is 0x007E or 0x001A) // WM_DISPLAYCHANGE / WM_SETTINGCHANGE
         {
+            Dispatcher.InvokeAsync(UpdateWorkArea);
             displayChanged = true;
             ScheduleProfileCheck();
         }
@@ -146,6 +174,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        StopSlides();
         directoryScan?.Cancel();
         using var scan = new CancellationTokenSource();
         directoryScan = scan;
@@ -185,6 +214,7 @@ public partial class MainWindow : Window
 
     private async void SelectPhoto(bool preserveView = false)
     {
+        zoomTimer.Stop();
         selection?.Cancel();
         selection?.Dispose();
         var request = new CancellationTokenSource();
@@ -202,6 +232,9 @@ public partial class MainWindow : Window
             {
                 stripRequest?.Cancel();
                 photoProperties = null;
+                fileSummary = "";
+                tint = null;
+                UpdateBackdrop();
                 DateEditor.Visibility = Visibility.Collapsed;
                 Thumbnails.Children.Clear();
                 DetailsFeedback.Text = "";
@@ -239,6 +272,7 @@ public partial class MainWindow : Window
             Refresh();
             Trace.WriteLine($"RelaxPhoto displayed {bitmap.PixelWidth}×{bitmap.PixelHeight} in {elapsed.Elapsed.TotalMilliseconds:F1} ms");
             StartPrefetch();
+            LoadSummary(path, bitmap, token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -329,15 +363,19 @@ public partial class MainWindow : Window
     {
         bool hasPath = paths.Length > 0;
         PhotoTitle.HorizontalAlignment = hasPath ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        Footer.Visibility = hasPath && !fullscreen ? Visibility.Visible : Visibility.Collapsed;
+
+        Brand.Visibility = ThemeButton.Visibility = LanguageButton.Visibility =
+            hasPath ? Visibility.Collapsed : Visibility.Visible;
+        OpenWithButton.Visibility = PrintButton.Visibility = hasPath ? Visibility.Visible : Visibility.Collapsed;
+        PrintButton.IsEnabled = ZoomMenuButton.IsEnabled = bitmap is not null;
+        AlignTitle();
         OpenButton.Visibility = RotateButton.Visibility = DeleteButton.Visibility =
             hasPath ? Visibility.Visible : Visibility.Collapsed;
         SetSelected(FitButton, bitmap is not null && fit);
         SetSelected(ActualButton, bitmap is not null && !fit && zoom == 1);
         PreviousButton.IsEnabled = hasPath && index > 0;
         NextButton.IsEnabled = hasPath && index < paths.Length - 1;
-        var navigationVisibility = paths.Length > 1 && !fullscreen ? Visibility.Visible : Visibility.Collapsed;
-        PreviousButton.Visibility = NextButton.Visibility = navigationVisibility;
+        UpdateViewerControls();
         StripButton.IsEnabled = DetailsButton.IsEnabled = hasPath;
         DeleteButton.IsEnabled = bitmap is not null && directoryScan is null && SaveDateButton.IsEnabled;
         FitButton.IsEnabled = ActualButton.IsEnabled = ZoomInButton.IsEnabled = ZoomOutButton.IsEnabled =
@@ -384,7 +422,7 @@ public partial class MainWindow : Window
         }
         Canvas.SetLeft(Picture, centerX - bitmap.PixelWidth / 2.0);
         Canvas.SetTop(Picture, centerY - bitmap.PixelHeight / 2.0);
-        Status.Text = string.Format(displayCulture, Text("Metadata"), index + 1, paths.Length, width, height);
+        Status.Text = string.Format(displayCulture, Text("Metadata"), index + 1, paths.Length, width, height) + fileSummary;
         ZoomLabel.Text = zoom.ToString("P0", displayCulture);
         syncingSlider = true;
         ZoomSlider.Minimum = Math.Log2(Math.Min(0.02, Math.Min(fitZoom, zoom)));
@@ -423,14 +461,15 @@ public partial class MainWindow : Window
         Viewport.Children.Remove(hdrHost);
         hdrHost.Dispose();
         hdrHost = null;
+        if (fullscreen) UpdateViewerControls();
     }
 
-    private void ZoomAt(double factor, Point point)
+    private void ZoomTo(double value, Point point)
     {
         if (bitmap is null)
             return;
 
-        double next = Math.Clamp(zoom * factor, Math.Pow(2, ZoomSlider.Minimum), 16);
+        double next = Math.Clamp(value, Math.Pow(2, ZoomSlider.Minimum), 16);
         var fromCenter = point - new Point(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2);
         offset = fromCenter + (offset - fromCenter) * (next / zoom);
         fit = false;
@@ -441,7 +480,7 @@ public partial class MainWindow : Window
     private void OnViewportSize(object sender, SizeChangedEventArgs e) => Refresh();
     private void OnWheel(object sender, MouseWheelEventArgs e)
     {
-        ZoomAt(Math.Pow(1.2, e.Delta / 120.0), e.GetPosition(Viewport));
+        WheelZoom(e.Delta, e.GetPosition(Viewport));
         e.Handled = true;
     }
 
@@ -455,6 +494,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
+        zoomTimer.Stop();
         if (!Viewport.CaptureMouse())
             return;
         dragPoint = e.GetPosition(Viewport);
@@ -503,7 +543,7 @@ public partial class MainWindow : Window
     private void OnZoomSlider(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (!syncingSlider && bitmap is not null)
-            ZoomAtCenter(Math.Pow(2, e.NewValue) / zoom);
+            ZoomToCenter(SnapZoom(Math.Pow(2, e.NewValue)));
     }
 
     private void OnRotate(object sender, RoutedEventArgs e) => RotateView();
@@ -512,6 +552,7 @@ public partial class MainWindow : Window
     {
         if (bitmap is null)
             return;
+        zoomTimer.Stop();
         quarterTurns = (quarterTurns + 1) % 4;
         offset = default;
         Refresh();
@@ -525,16 +566,19 @@ public partial class MainWindow : Window
             SystemCommands.MaximizeWindow(this);
     }
     private void OnClose(object sender, RoutedEventArgs e) => SystemCommands.CloseWindow(this);
-    private void OnLanguage(object sender, RoutedEventArgs e) => ApplyLanguage(!chinese);
-
-    private void ApplyLanguage(bool useChinese)
+    private void ApplyLanguage(string? preference)
     {
-        chinese = useChinese;
-        displayCulture = CultureInfo.GetCultureInfo(chinese ? "zh-CN" : "en-US");
+        preferredLanguage = preference;
+        string tag = preference ?? SystemLanguage(CultureInfo.CurrentUICulture);
+        displayCulture = CultureInfo.GetCultureInfo(tag switch
+        {
+            "zh-Hans" => "zh-CN", "zh-Hant" => "zh-TW", "ja" => "ja-JP", "ko" => "ko-KR", _ => "en-US"
+        });
+        Language = System.Windows.Markup.XmlLanguage.GetLanguage(displayCulture.Name);
         translations.Clear();
         LoadLanguage("en");
-        if (chinese)
-            LoadLanguage("zh-Hans");
+        if (tag != "en")
+            LoadLanguage(tag);
         SetMessage(messageKey);
         Refresh();
         RenderProperties();
@@ -559,7 +603,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private string Text(string key) => translations[key] as string ?? key;
+    internal string Text(string key) => translations[key] as string ?? key;
 
     private void SetMessage(string? key)
     {
@@ -570,8 +614,13 @@ public partial class MainWindow : Window
         EmptyOpen.Visibility = key is null or "Loading" ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void ZoomAtCenter(double factor) =>
-        ZoomAt(factor, new Point(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2));
+    private void ZoomAtCenter(double factor) => ZoomToCenter(zoom * factor);
+
+    private void ZoomToCenter(double value)
+    {
+        zoomTimer.Stop();
+        ZoomTo(value, new Point(Viewport.ActualWidth / 2, Viewport.ActualHeight / 2));
+    }
 
     private void OnTheme(object sender, RoutedEventArgs e)
     {
@@ -602,8 +651,10 @@ public partial class MainWindow : Window
             return new SolidColorBrush(Color.FromRgb((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
         }
 
+        Resources["MenuSurface"] = Tone(0xFCFCFC, 0x2C2C2C);
         Resources["Chrome"] = Tone(0xF3F3F3, 0x202020);
         Resources["Surface"] = Tone(0xFAFAFA, 0x161616);
+        UpdateBackdrop();
         Resources["Ink"] = Tone(0x1B1B1B, 0xFFFFFF);
         Resources["Muted"] = Tone(0x5D5D5D, 0xC8C8C8);
         Resources["Hover"] = Tone(0xE5E5E5, 0x383838);
@@ -618,6 +669,7 @@ public partial class MainWindow : Window
 
     private void ResetView(bool fitImage)
     {
+        zoomTimer.Stop();
         fit = fitImage;
         zoom = 1;
         offset = default;
@@ -636,7 +688,13 @@ public partial class MainWindow : Window
 
     private void ToggleFullscreen()
     {
+        HideFullscreenControls(force: true);
+        if (fullscreen) StopSlides();
         fullscreen = !fullscreen;
+        StripButton.Visibility = DetailsButton.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
+        FullRotate.Visibility = fullscreen ? Visibility.Visible : Visibility.Collapsed;
+        FullscreenButton.SetResourceReference(ToolTipProperty, fullscreen ? "ExitFullscreen" : "Fullscreen");
+        FullscreenIcon.SetResourceReference(System.Windows.Shapes.Path.DataProperty, fullscreen ? "ExitIcon" : "ExpandIcon");
         if (fullscreen)
         {
             previousState = WindowState;
@@ -650,6 +708,7 @@ public partial class MainWindow : Window
             ResizeMode = ResizeMode.CanResize;
             WindowState = previousState;
         }
+        UpdateWorkArea();
         Toolbar.Visibility = fullscreen ? Visibility.Collapsed : Visibility.Visible;
         UpdatePanelVisibility();
         Refresh();
@@ -665,14 +724,19 @@ public partial class MainWindow : Window
         else if (key == Key.F11) ToggleFullscreen();
         else if (key == Key.Escape)
         {
-            if (DateEditor.IsVisible) DateEditor.Visibility = Visibility.Collapsed;
-            else if (fullscreen) ToggleFullscreen();
+            if (fullscreen) ToggleFullscreen();
+            else if (DateEditor.IsVisible && DateEditor.IsEnabled) OnCancelDate(sender, e);
             else if (detailsOpen) OnDetails(DetailsButton, e);
             else if (filmstripOpen) OnFilmstrip(StripButton, e);
             else Close();
         }
-        else if (TakenInput.IsKeyboardFocusWithin || ZoomSlider.IsKeyboardFocusWithin) return;
+        else if (TakenInput.IsKeyboardFocusWithin) return;
         else if (control && key == Key.I && !fullscreen && DetailsButton.IsEnabled) OnDetails(DetailsButton, e);
+        else if (control && key == Key.C) CopyImage();
+        else if (control && key == Key.P) OnPrint(this, e);
+        else if (key == Key.F5) ToggleSlides();
+        else if (key == Key.Space && slideTimer.IsEnabled) StopSlides();
+        else if (ZoomSlider.IsKeyboardFocusWithin && key is Key.Left or Key.Right or Key.Up or Key.Down) return;
         else if (key == Key.Delete && Keyboard.Modifiers == ModifierKeys.None) DeleteCurrentPhoto();
         else if (key is Key.Left or Key.Up) Navigate(-1);
         else if (key is Key.Right or Key.Down) Navigate(1);

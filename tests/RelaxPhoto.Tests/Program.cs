@@ -19,6 +19,9 @@ internal static class Program
         Directory.CreateDirectory(folder);
         try
         {
+            foreach (var (culture, expectedTag) in new[] { ("zh-CN", "zh-Hans"), ("zh-SG", "zh-Hans"),
+                ("zh-TW", "zh-Hant"), ("zh-HK", "zh-Hant"), ("ja-JP", "ja"), ("ko-KR", "ko"), ("en-GB", "en"), ("fr-FR", "en") })
+                Check(MainWindow.SystemLanguage(System.Globalization.CultureInfo.GetCultureInfo(culture)) == expectedTag, culture);
             using var process = Process.GetCurrentProcess();
             Console.WriteLine($"OS {Environment.OSVersion}; CPU {Environment.GetEnvironmentVariable("PROCESSOR_IDENTIFIER")}; runtime {Environment.Version}");
             var fixture = MakeBitmap(3, 2, [
@@ -167,14 +170,15 @@ internal static class Program
     private static void TestWindow(string folder, string jpeg, string corrupt, string hdrPath)
     {
         System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("zh-CN");
-        var chineseWindow = new MainWindow();
+        string prefs = Path.Combine(folder, "settings");
+        var chineseWindow = new MainWindow(false, prefs);
         Check(Equals(((Button)chineseWindow.FindName("LanguageButton")).Content, "中"),
             "Initial language follows Chinese display culture");
         chineseWindow.Close();
         System.Globalization.CultureInfo.CurrentUICulture = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
         var start = Stopwatch.StartNew();
-        var window = new MainWindow();
+        var window = new MainWindow(false, prefs);
         window.Show();
         FlushUi();
         double startMs = start.Elapsed.TotalMilliseconds;
@@ -196,7 +200,26 @@ internal static class Program
         FlushUi();
         Check(window.ZoomSlider.Visibility == Visibility.Visible, "Wide zoom controls");
         Check(message.Text == "Drop a photo here", "English empty state");
-        language.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        void ChooseLanguage(string name)
+        {
+            language.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            FlushUi();
+            var menu = language.ContextMenu!;
+            var item = menu.Items.OfType<MenuItem>().Single(entry => Equals(entry.Header, name));
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.IsOpen = false;
+            FlushUi();
+        }
+        ChooseLanguage("日本語");
+        Check(message.Text == "ここに画像をドロップ", "Japanese translation");
+        var saved = new MainWindow(false, prefs);
+        Check(saved.Message.Text == message.Text, "Language preference survives reopening");
+        saved.Close();
+        ChooseLanguage("한국어");
+        Check(message.Text == "여기에 사진을 놓으세요", "Korean translation");
+        ChooseLanguage("繁體中文");
+        Check(message.Text == "將圖片拖曳到這裡", "Traditional Chinese translation");
+        ChooseLanguage("简体中文");
         if (Environment.GetEnvironmentVariable("RELAXPHOTO_CAPTURE_HOME") == "1")
         {
             FlushUi();
@@ -215,7 +238,9 @@ internal static class Program
         theme.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Check(initialBackground.Color == ((SolidColorBrush)viewport.GetValue(Panel.BackgroundProperty)).Color,
             "Initial theme restored");
-        language.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        TestDialogs(window, folder);
+        ChooseLanguage("跟随系统");
+        Check(Equals(language.Content, "EN") && !File.Exists(Path.Combine(prefs, "language.txt")), "Reset to system");
         window.OpenFile(corrupt);
         WaitFor(() => message.Text.Contains("could not be opened"), "Error state");
         foreach (var width in new[] { 3840, 7680 })
@@ -267,7 +292,7 @@ internal static class Program
         }
         Console.WriteLine($"FP16 scRGB swap-chain frame submitted. DXGI reports HDR output enabled: {outputIsHdr}.");
         window.Close();
-        var hdrWindow = new MainWindow(hdrEnabled: true);
+        var hdrWindow = new MainWindow(true, prefs);
         hdrWindow.Show();
         hdrWindow.OpenFile(hdrPath);
         var hdrStatus = (TextBlock)hdrWindow.FindName("Status");
@@ -276,6 +301,72 @@ internal static class Program
         if (!outputIsHdr)
             Check(!hdrStatus.Text.Contains("·   HDR"), "SDR output uses the tone-mapped WPF fallback");
         hdrWindow.Close();
+    }
+
+    private static void TestDialogs(MainWindow window, string folder)
+    {
+        void Inspect(Action<ViewerDialog> inspect)
+        {
+            window.Dispatcher.InvokeAsync(() =>
+            {
+                var dialog = window.OwnedWindows.OfType<ViewerDialog>().Single();
+                try { inspect(dialog); }
+                catch
+                {
+                    dialog.Close();
+                    throw;
+                }
+            }, DispatcherPriority.ApplicationIdle);
+        }
+
+        var path = Path.Combine(folder, "0002-19515eab-816a-487f-8e99-e1745842b00f.png");
+        var icons = new IconBitmapDecoder(new Uri("pack://application:,,,/RelaxPhoto;component/Assets/RelaxPhoto.ico"),
+            BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        Save(path, new PngBitmapEncoder(), icons.Frames.MaxBy(frame => frame.PixelWidth)!);
+        byte[] before = File.ReadAllBytes(path);
+        window.OpenFile(path);
+        WaitFor(() => window.DeleteButton.IsEnabled, "Delete available on fixture");
+        bool focused = false;
+        Inspect(dialog =>
+        {
+            focused = dialog.Dismiss.IsDefault && dialog.Dismiss.IsKeyboardFocused &&
+                dialog.FileLabel.Text == Path.GetFileName(path) && dialog.Preview.Source != null;
+            if (Environment.GetEnvironmentVariable("RELAXPHOTO_CAPTURE_HOME") == "1")
+            {
+                var frame = new RenderTargetBitmap((int)dialog.ActualWidth, (int)dialog.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                frame.Render((Visual)dialog.Content);
+                var encoder = new PngBitmapEncoder();
+                encoder.Frames.Add(BitmapFrame.Create(frame));
+                Directory.CreateDirectory("artifacts");
+                using var output = File.Create("artifacts/delete-dialog.png");
+                encoder.Save(output);
+            }
+            var peer = new System.Windows.Automation.Peers.ButtonAutomationPeer(dialog.Dismiss);
+            ((System.Windows.Automation.Provider.IInvokeProvider)peer).Invoke();
+        });
+        window.DeleteButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Check(focused && File.ReadAllBytes(path).SequenceEqual(before), "Dismiss recycle dialog safely");
+        window.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        bool validated = false;
+        Inspect(dialog =>
+        {
+            dialog.ValueInput.Text = "1601";
+            validated = !dialog.Confirm.IsEnabled;
+            dialog.ValueInput.Text = "125.5";
+            validated &= dialog.Confirm.IsEnabled;
+            dialog.Confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        });
+        var value = ViewerDialog.AskZoom(window, 1, System.Globalization.CultureInfo.InvariantCulture);
+        Check(validated && value == 1.255, "Zoom limits and fractional entry");
+        bool closed = false;
+        Inspect(dialog =>
+        {
+            closed = !dialog.Confirm.IsVisible && dialog.Dismiss.IsVisible;
+            dialog.Close();
+        });
+        ViewerDialog.Notice(window, "RelaxPhoto", "Test", about: true);
+        Check(closed, "About dialog has one close button");
+        window.ThemeButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
     }
 
     private static void TestViewerControls(MainWindow window, string folder, string jpeg, Image picture)
@@ -295,8 +386,102 @@ internal static class Program
         window.OpenFile(first);
         var next = (Button)window.FindName("NextButton");
         WaitFor(() => picture.Source is not null && next.IsEnabled, "Adjacent image is available");
+        WaitFor(() => window.Status.Text.Contains("JPG") && window.Status.Text.Contains("B"), "Format and byte count");
+        window.WindowState = WindowState.Maximized;
+        FlushUi();
+        Check(window.Toolbar.IsVisible && window.Footer.IsVisible && window.Footer.ActualHeight == 36 &&
+            !window.ThemeButton.IsVisible && !window.Brand.IsVisible, "Compact maximized layout");
+        var center = window.PhotoTitle.TranslatePoint(new Point(window.PhotoTitle.ActualWidth / 2, 0), window.Shell);
+        Check(Math.Abs(center.X - window.Shell.ActualWidth / 2) < 2, "Filename centered in window");
+        var work = DisplayColor.WorkArea(new System.Windows.Interop.WindowInteropHelper(window).Handle);
+        void CheckFooterBounds()
+        {
+            var corner = window.Footer.PointToScreen(new Point(window.Footer.ActualWidth, window.Footer.ActualHeight));
+            Check(corner.Y <= work.Bottom + 1 && corner.X <= work.Right + 1 && corner.Y >= work.Bottom - 2,
+                $"Footer inside monitor work area: {corner}, {work}");
+        }
+        CheckFooterBounds();
+        Click("FullscreenButton");
+        FlushUi();
+        Click("FullscreenButton");
+        FlushUi();
+        CheckFooterBounds();
+        var maximizedSize = window.Viewport.RenderSize;
+        window.TrackFullscreenPointer(new Point(1, window.ActualHeight / 2));
+        FlushUi();
+        Check(next.IsVisible && window.Viewport.RenderSize == maximizedSize, "Maximized navigation overlay");
+        Click("ZoomMenuButton");
+        FlushUi();
+        var zoomMenu = window.ZoomMenuButton.ContextMenu!;
+        var preset = zoomMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "125%"));
+        preset.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        zoomMenu.IsOpen = false;
+        Check(window.ZoomLabel.Text.Contains("125"), "Zoom menu sets 125 percent");
+        window.WheelZoom(-120, new Point(10, 10));
+        WaitFor(() => window.ZoomLabel.Text.Contains("104"), "Animated wheel zoom");
+        Check(MainWindow.SnapZoom(1.015) == 1 && MainWindow.SnapZoom(1.05) == 1.05, "Snap near 100 percent");
+        Click("MoreButton");
+        FlushUi();
+        var more = window.MoreButton.ContextMenu!;
+        var languageMenu = more.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Language"));
+        languageMenu.IsSubmenuOpen = true;
+        FlushUi();
+        Check(languageMenu.Items.OfType<MenuItem>().Count(item => item.IsVisible) == 6, "Language submenu with system option");
+        languageMenu.IsSubmenuOpen = false;
+        Check(more.Items.OfType<MenuItem>().Any(item => Equals(item.Header, "Copy image")), "More commands menu");
+        more.IsOpen = false;
+        FlushUi();
+        if (Environment.GetEnvironmentVariable("RELAXPHOTO_CAPTURE_HOME") == "1")
+        {
+            languageMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "简体中文"))
+                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            Click("MoreButton");
+            FlushUi();
+            var localized = window.MoreButton.ContextMenu!;
+            var submenu = localized.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "界面语言"));
+            submenu.IsSubmenuOpen = true;
+            FlushUi();
+            var snapshot = new RenderTargetBitmap((int)localized.ActualWidth, (int)localized.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+            snapshot.Render(localized);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(snapshot));
+            using var output = File.Create("artifacts/menu.png");
+            encoder.Save(output);
+            submenu.Items.OfType<MenuItem>().First().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            localized.IsOpen = false;
+            FlushUi();
+        }
+        window.WindowState = WindowState.Normal;
+        FlushUi();
+        Click("FullscreenButton");
+        FlushUi();
+        var viewportSize = window.Viewport.RenderSize;
+        window.TrackFullscreenPointer(new Point(window.ActualWidth / 2, window.ActualHeight - 1));
+        FlushUi();
+        Check(window.Footer.IsVisible && window.FullRotate.IsVisible && !window.StripButton.IsVisible,
+            "Bottom edge reveals fullscreen commands");
+        window.TrackFullscreenPointer(new Point(1, window.ActualHeight / 2));
+        FlushUi();
+        Check(next.IsVisible && window.Viewport.RenderSize == viewportSize,
+            "Side navigation overlays the full-size viewport");
+        window.TrackFullscreenPointer(new Point(window.ActualWidth / 2, window.ActualHeight / 2));
+        WaitFor(() => !window.Footer.IsVisible && !next.IsVisible, "Idle fullscreen controls hide");
+        window.TrackFullscreenPointer(new Point(window.ActualWidth - 1, window.ActualHeight / 2));
         Click("NextButton");
         WaitFor(() => (picture.Source as BitmapSource)?.PixelWidth == 12, "Right-side navigation");
+        Click("FullscreenButton");
+        FlushUi();
+        Check(window.Footer.IsVisible && window.StripButton.IsVisible && !window.FullRotate.IsVisible,
+            "Windowed controls restored after fullscreen navigation");
+        Click("SlideButton");
+        FlushUi();
+        Check(!window.Toolbar.IsVisible, "Slide show enters fullscreen");
+        window.AdvanceSlide();
+        WaitFor(() => (picture.Source as BitmapSource)?.PixelWidth == 2, "Slide show wraps to first file");
+        Click("FullscreenButton");
+        FlushUi();
+        Click("NextButton");
+        WaitFor(() => (picture.Source as BitmapSource)?.PixelWidth == 12, "After slide show");
         Click("PreviousButton");
         WaitFor(() => (picture.Source as BitmapSource)?.PixelWidth == 2, "Left-side navigation");
 
@@ -332,6 +517,23 @@ internal static class Program
         Check(Directory.GetFiles(neighbors).Length == 2, "Capture time edit leaves no extra files");
         Click("DetailsButton");
         Click("StripButton");
+
+        for (int i = 1; i <= 9; i++)
+            File.Copy(second, Path.Combine(neighbors, $"tile{i}.png"));
+        window.Width = 550;
+        window.OpenFile(Path.Combine(neighbors, "tile5.png"));
+        Click("StripButton");
+        WaitFor(() => window.Thumbnails.Children.Count == 7 && window.StripScroll.HorizontalOffset > 0,
+            "Narrow filmstrip centers selected thumbnail");
+        var selected = (Button)window.Thumbnails.Children[3];
+        Check(selected.Width == 96 && selected.Height == 72 && Equals(selected.BorderBrush, window.Resources["Accent"]),
+            "Filmstrip selection and dimensions");
+        var wheel = new System.Windows.Input.MouseWheelEventArgs(System.Windows.Input.Mouse.PrimaryDevice,
+            Environment.TickCount, -120) { RoutedEvent = System.Windows.Input.Mouse.PreviewMouseWheelEvent };
+        window.StripScroll.RaiseEvent(wheel);
+        WaitFor(() => window.PhotoTitle.Text == "tile6.png", "Filmstrip wheel advances");
+        Click("StripButton");
+        window.Width = 1100;
 
         void Click(string name) =>
             ((Button)window.FindName(name)).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

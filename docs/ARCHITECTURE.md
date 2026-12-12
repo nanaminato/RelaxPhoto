@@ -21,3 +21,5 @@ Keep the initial implementation small. Add a narrower rendering interface only w
 - Close source streams promptly and gracefully recover from decoder errors or removed files.
 - Benchmark WPF GPU capabilities before arguing for Direct2D; WPF is already hardware accelerated in many scenarios.
 - WPF on Server or RDP may differ from local GPU operation: test rather than assume.
+
+See [viewer design](VIEWER-DESIGN.md) for the maximized and fullscreen layout, command surface, animation, background sampling and filmstrip behavior.

@@ -69,3 +69,19 @@ The desktop smoke test also checks side navigation, zoom slider synchronization,
 ## Modern WPF shell
 
 Run the desktop harness with --ui. It checks that the empty window hides photo commands, the slider collapses at 550 DIPs and returns at 1100, and both panel buttons show the selected color. Set RELAXPHOTO_CAPTURE_HOME=1 for a Chinese home screenshot in artifacts/new-empty.png. Manually check double-click zoom, Ctrl+I, Esc dismissal order, and caption buttons at each target DPI.
+
+## Fullscreen controls
+
+The desktop harness exercises the bottom and side activation zones, two-second idle dismissal, navigation, SDR viewport stability and windowed restoration. Manually verify hovering and dragging the slider, dragging a photo across an edge, and Esc/F11 on multiple displays. The experimental native HDR surface reserves space while controls are visible to avoid covering WPF buttons. Physical HDR output remains unverified.
+
+## Maximized viewer and menus
+
+Run the Release harness with --ui. It checks the centered filename and compact footer, image summary, viewport stability when side arrows appear, the 125% menu command, wheel zoom and snapping, slideshow wraparound, and a seven-item strip in a 550 DIP window. Check custom zoom input at 2%, 100% and 1600%, reduced motion, dark menu contrast, high DPI and HDR manually. Use a disposable clipboard and a test printer for copy/print checks. Check the Windows Open With chooser without changing default associations.
+
+## Language and work area regression checks
+
+The harness checks regional culture mapping and English fallback. The desktop suite uses a temporary preference directory to exercise all five languages, restart and reset, the language submenu, and the maximized footer screen coordinates before and after F11. With RELAXPHOTO_CAPTURE_HOME=1 it also writes artifacts/menu.png. Check taskbar placement and mixed-DPI movement manually on additional displays.
+
+## Viewer dialogs
+
+The --ui harness opens a PNG fixture with a long name, checks the default cancel focus, thumbnail and name, invokes Cancel through UI Automation, then compares the file bytes. It checks out-of-range and fractional zoom input and the single close action on About. RELAXPHOTO_CAPTURE_HOME=1 also captures artifacts/delete-dialog.png. The test does not recycle files or suppress Windows shell safeguards.

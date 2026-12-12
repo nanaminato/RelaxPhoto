@@ -16,13 +16,12 @@ public partial class MainWindow
 
     private void DeleteCurrentPhoto()
     {
+        StopSlides();
         if (!DeleteButton.IsEnabled || paths.Length == 0)
             return;
 
         string path = paths[index];
-        string prompt = string.Format(displayCulture, Text("DeleteConfirm"), Path.GetFileName(path));
-        if (MessageBox.Show(this, prompt, Text("DeleteTitle"), MessageBoxButton.YesNo,
-            MessageBoxImage.Question, MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (VisiblePhoto() is not { } photo || !ViewerDialog.ConfirmRecycle(this, Path.GetFileName(path), photo))
             return;
 
         try
@@ -52,6 +51,10 @@ public partial class MainWindow
             return;
         }
 
+        StopSlides();
+        fileSummary = "";
+        tint = null;
+        UpdateBackdrop();
         selection?.Cancel();
         stripRequest?.Cancel();
         RemoveHdrHost();
@@ -70,12 +73,13 @@ public partial class MainWindow
     }
 
     private void ShowDeleteFailure() =>
-        MessageBox.Show(this, Text("DeleteFailed"), Text("DeleteTitle"), MessageBoxButton.OK, MessageBoxImage.Warning);
+        ViewerDialog.Notice(this, Text("DeleteTitle"), Text("DeleteFailed"));
 
     private void OnFilmstrip(object sender, RoutedEventArgs e)
     {
         filmstripOpen = !filmstripOpen;
         UpdatePanelVisibility();
+        if (filmstripOpen) FadeIn(Filmstrip);
         LoadFilmstrip();
     }
 
@@ -87,7 +91,10 @@ public partial class MainWindow
         UpdatePanelVisibility();
         RenderProperties();
         if (detailsOpen)
+        {
+            FadeIn(DetailsPanel);
             LoadProperties();
+        }
     }
 
     private static void SetSelected(Button button, bool selected)
@@ -122,11 +129,16 @@ public partial class MainWindow
         int current = index;
         int count = Math.Min(7, files.Length);
         int start = Math.Clamp(current - count / 2, 0, files.Length - count);
+        var images = new Image[count];
+        for (int i = 0; i < count; i++)
+            images[i] = AddThumbnailButton(start + i, files[start + i], start + i == current);
+        selectedThumbnail = current - start;
+        CenterStrip();
         try
         {
-            for (int i = start; i < start + count; i++)
+            foreach (int i in Enumerable.Range(start, count).OrderBy(i => Math.Abs(i - current)))
             {
-                var thumb = AddThumbnailButton(i, files[i], i == current);
+                var thumb = images[i - start];
                 var preview = await ReadThumbnail(files[i], token);
                 if (token.IsCancellationRequested)
                     return;
@@ -146,12 +158,12 @@ public partial class MainWindow
 
     private Image AddThumbnailButton(int target, string path, bool selected)
     {
-        var image = new Image { Width = 73, Height = 46, Stretch = Stretch.UniformToFill };
+        var image = new Image { Width = 90, Height = 66, Stretch = Stretch.UniformToFill, Clip = new RectangleGeometry(new Rect(0, 0, 90, 66), 4, 4) };
         var button = new Button
         {
-            Content = new Border { Width = 73, Height = 46, Child = image, ClipToBounds = true },
-            Width = 81,
-            Height = 54,
+            Content = new Border { Width = 90, Height = 66, Child = image, ClipToBounds = true },
+            Width = 96,
+            Height = 72,
             Padding = new Thickness(2),
             Margin = new Thickness(2, 0, 2, 1),
             ToolTip = Path.GetFileName(path)
@@ -236,6 +248,7 @@ public partial class MainWindow
         DetailsDate.Text = string.Format(displayCulture, Text("ModifiedDate"), info.Modified);
         if (info.Taken is { } taken)
             DetailsDate.Text = string.Format(displayCulture, Text("TakenDate"), taken) + Environment.NewLine + DetailsDate.Text;
+        UpdateFileSummary(path, info.Bytes);
         DetailsSize.Text = string.Format(displayCulture, Text("SizeValues"), info.Width, info.Height, info.Bytes,
             info.DpiX, info.DpiY, info.BitDepth);
     }
@@ -251,7 +264,8 @@ public partial class MainWindow
         }
         catch (ExternalException)
         {
-            DetailsFeedback.Text = Text("ActionFailed");
+            if (DetailsPanel.IsVisible) DetailsFeedback.Text = Text("ActionFailed");
+            else ActionFailed();
         }
     }
 
@@ -266,7 +280,8 @@ public partial class MainWindow
         }
         catch (System.ComponentModel.Win32Exception)
         {
-            DetailsFeedback.Text = Text("ActionFailed");
+            if (DetailsPanel.IsVisible) DetailsFeedback.Text = Text("ActionFailed");
+            else ActionFailed();
         }
     }
 
@@ -283,7 +298,19 @@ public partial class MainWindow
         TakenInput.SelectAll();
     }
 
-    private void OnCancelDate(object sender, RoutedEventArgs e) => DateEditor.Visibility = Visibility.Collapsed;
+    private void OnDateKey(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Enter) return;
+        e.Handled = true;
+        OnSaveDate(sender, e);
+    }
+
+    private void OnCancelDate(object sender, RoutedEventArgs e)
+    {
+        DateEditor.Visibility = Visibility.Collapsed;
+        DetailsFeedback.Text = "";
+        EditDateButton.Focus();
+    }
 
     private async void OnSaveDate(object sender, RoutedEventArgs e)
     {
@@ -297,7 +324,7 @@ public partial class MainWindow
         }
         var selected = selection;
         string path = paths[index];
-        SaveDateButton.IsEnabled = false;
+        DateEditor.IsEnabled = SaveDateButton.IsEnabled = false;
         Refresh();
         try
         {
@@ -318,7 +345,7 @@ public partial class MainWindow
         }
         finally
         {
-            SaveDateButton.IsEnabled = true;
+            DateEditor.IsEnabled = SaveDateButton.IsEnabled = true;
             if (IsLoaded)
                 Refresh();
         }

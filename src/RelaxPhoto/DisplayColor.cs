@@ -87,6 +87,15 @@ internal static partial class DisplayColor
 
     internal static nint GetMonitor(nint window) => MonitorFromWindow(window, 2); // MONITOR_DEFAULTTONEAREST
 
+    internal static unsafe System.Windows.Rect WorkArea(nint window)
+    {
+        var info = new MonitorInfo { Size = (uint)sizeof(MonitorInfo) };
+        if (GetMonitorInfo(GetMonitor(window), &info) == 0)
+            return System.Windows.Rect.Empty;
+        return new System.Windows.Rect(info.Work[0], info.Work[1],
+            info.Work[2] - info.Work[0], info.Work[3] - info.Work[1]);
+    }
+
     internal static unsafe string? GetProfile(nint monitor)
     {
         var info = new MonitorInfo { Size = (uint)sizeof(MonitorInfo) };
@@ -118,7 +127,7 @@ internal static partial class DisplayColor
     {
         internal uint Size;
         private fixed int monitor[4];
-        private fixed int work[4];
+        internal fixed int Work[4];
         private uint flags;
         internal fixed char Device[32];
     }

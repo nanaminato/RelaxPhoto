@@ -50,7 +50,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: nanaminato/RelaxPack
-          ref: 04653c824caea2c199118e7f87e3bc373c3c0f8d
+          ref: 0a11be24f131635054d5053660228e61c3e8055f
           path: artifacts/tools/RelaxPack
           persist-credentials: false
       - uses: actions/setup-dotnet@v4

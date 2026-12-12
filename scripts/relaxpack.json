@@ -3,9 +3,10 @@
   "product": {
     "id": "RelaxPhoto",
     "name": "RelaxPhoto",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "publisher": "nanaminato"
   },
+  "icon": "RelaxPhoto.ico",
   "scope": "user",
   "registerInstalledApp": true,
   "installedAppIcon": "RelaxPhoto.exe",
